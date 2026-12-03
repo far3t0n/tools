@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>base64 — tools</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0a0a0a; color: #e0e0e0; min-height: 100vh; padding: 20px; }
+h1 { font-size: 1.4rem; margin-bottom: 4px; color: #fff; }
+.sub { font-size: 0.85rem; color: #888; margin-bottom: 20px; }
+.wrap { max-width: 720px; margin: 0 auto; }
+.mode { display: flex; gap: 8px; margin-bottom: 16px; }
+.mode button { flex: 1; padding: 10px; border: 1px solid #333; background: #151515; color: #aaa; border-radius: 8px; cursor: pointer; font-size: 0.95rem; transition: all 0.15s; }
+.mode button.active { background: #1a3a1a; border-color: #2a5a2a; color: #4ade80; }
+textarea { width: 100%; height: 160px; background: #111; border: 1px solid #2a2a2a; border-radius: 8px; color: #e0e0e0; padding: 12px; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 0.9rem; resize: vertical; outline: none; }
+textarea:focus { border-color: #4ade80; }
+.out { margin-top: 12px; position: relative; }
+.out pre { background: #111; border: 1px solid #2a2a2a; border-radius: 8px; padding: 12px; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 0.85rem; white-space: pre-wrap; word-break: break-all; min-height: 48px; color: #4ade80; }
+.out .copy { position: absolute; top: 8px; right: 8px; padding: 5px 12px; background: #1a3a1a; border: 1px solid #2a5a2a; color: #4ade80; border-radius: 6px; cursor: pointer; font-size: 0.8rem; }
+.out .copy:hover { background: #245a24; }
+.err { color: #f87171; font-size: 0.85rem; margin-top: 8px; display: none; }
+.stats { font-size: 0.78rem; color: #666; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Base64</h1>
+<p class="sub">Кодируй и декодируй текст / URL-safe</p>
+<div class="mode">
+<button id="m-enc" class="active">Кодировать</button>
+<button id="m-dec">Декодировать</button>
+</div>
+<textarea id="in" placeholder="Введи текст…" spellcheck="false"></textarea>
+<div class="out">
+<pre id="out">—</pre>
+<button class="copy" id="copy" style="display:none">Копировать</button>
+</div>
+<div class="err" id="err"></div>
+<div class="stats" id="stats"></div>
+</div>
+<script>
+const inEl = document.getElementById('in');
+const outEl = document.getElementById('out');
+const errEl = document.getElementById('err');
+const copyBtn = document.getElementById('copy');
+const statsEl = document.getElementById('stats');
+const mEnc = document.getElementById('m-enc');
+const mDec = document.getElementById('m-dec');
+let mode = 'enc';
+
+function b64encode(str) {
+  // UTF-8 safe encode
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+function b64decode(str) {
+  str = str.trim().replace(/\s+/g, '');
+  // URL-safe → standard
+  str = str.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(str);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+function process() {
+  const input = inEl.value;
+  errEl.style.display = 'none';
+  outEl.textContent = '—';
+  copyBtn.style.display = 'none';
+  statsEl.textContent = '';
+  if (!input.trim()) return;
+  try {
+    if (mode === 'enc') {
+      outEl.textContent = b64encode(input);
+    } else {
+      outEl.textContent = b64decode(input);
+    }
+    copyBtn.style.display = 'block';
+    statsEl.textContent = `вход: ${input.length} симв. → выход: ${outEl.textContent.length} симв.`;
+  } catch(e) {
+    errEl.textContent = 'Ошибка: ' + e.message;
+    errEl.style.display = 'block';
+  }
+}
+
+inEl.addEventListener('input', process);
+mEnc.addEventListener('click', () => { mode = 'enc'; mEnc.classList.add('active'); mDec.classList.remove('active'); inEl.placeholder = 'Введи текст…'; process(); });
+mDec.addEventListener('click', () => { mode = 'dec'; mDec.classList.add('active'); mEnc.classList.remove('active'); inEl.placeholder = 'Введи base64…'; process(); });
+copyBtn.addEventListener('click', () => {
+  navigator.clipboard.writeText(outEl.textContent).then(() => {
+    copyBtn.textContent = '✓';
+    setTimeout(() => copyBtn.textContent = 'Копировать', 1200);
+  });
+});
+</script>
+</body>
+</html>
