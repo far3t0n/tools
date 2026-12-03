@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Dedup — удалить дубликаты строк</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:140px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:14px; font-family:inherit; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; margin-bottom:14px; }
+.stat { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:10px 12px; }
+.stat .v { font-size:20px; font-weight:600; color:#fff; font-variant-numeric:tabular-nums; }
+.stat .l { font-size:11px; color:var(--mut); margin-top:2px; }
+#out { white-space:pre-wrap; word-break:break-word; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Text Dedup</h1>
+  <p class="sub">Удалить дубликаты строк. Порядок сохраняется, опции: trim, игнорировать регистр, пропускать пустые.</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="Вставьте текст (каждая строка — элемент)…"></textarea>
+    <div class="row" style="margin-top:12px">
+      <label><input type="checkbox" id="trim" checked> Trim</label>
+      <label><input type="checkbox" id="ci"> Игнорировать регистр</label>
+      <label><input type="checkbox" id="skipEmpty"> Пропускать пустые</label>
+      <label>Сортировка:
+        <select id="sortMode">
+          <option value="orig">как есть</option>
+          <option value="alpha">A→Я</option>
+          <option value="alphaDesc">Я→A</option>
+          <option value="freq">частота ↓</option>
+        </select>
+      </label>
+      <button id="run">Удалить дубли</button>
+      <button id="copy" class="ghost">Copy</button>
+      <button id="clear" class="ghost">Clear</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="stat"><div class="v" id="sTotal">0</div><div class="l">всего строк</div></div>
+    <div class="stat"><div class="v" id="sDup">0</div><div class="l">дубликатов</div></div>
+    <div class="stat"><div class="v" id="sUnique">0</div><div class="l">уникальных</div></div>
+  </div>
+
+  <div class="card">
+    <textarea id="out" readonly placeholder="Результат…"></textarea>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), out = $('out'), status = $('status');
+
+function keyOf(s, ci) { return ci ? s.toLowerCase() : s; }
+
+function run() {
+  const text = inp.value;
+  if (!text) { out.value = ''; setStats(0,0,0); setStatus('Вставьте текст', 'bad'); return; }
+  const trim = $('trim').checked, ci = $('ci').checked, skipEmpty = $('skipEmpty').checked;
+  const mode = $('sortMode').value;
+  let lines = text.split(/\r?\n/);
+  if (trim) lines = lines.map(l => l.trim());
+  if (skipEmpty) lines = lines.filter(l => l.length > 0);
+  const total = lines.length;
+  const seen = new Map();
+  const order = [];
+  for (const l of lines) {
+    const k = keyOf(l, ci);
+    if (seen.has(k)) { seen.set(k, seen.get(k) + 1); }
+    else { seen.set(k, 1); order.push(l); }
+  }
+  let result = [...order];
+  if (mode === 'alpha') result.sort((a,b) => a.localeCompare(b, 'ru'));
+  else if (mode === 'alphaDesc') result.sort((a,b) => b.localeCompare(a, 'ru'));
+  else if (mode === 'freq') result.sort((a,b) => (seen.get(keyOf(b,ci)) - seen.get(keyOf(a,ci))) || a.localeCompare(b, 'ru'));
+  out.value = result.join('\n');
+  const dup = total - result.length;
+  setStats(total, dup, result.length);
+  setStatus(dup > 0 ? `Удалено дубликатов: ${dup}` : 'Дубликатов нет', 'ok');
+}
+
+function setStats(t, d, u) { $('sTotal').textContent = t; $('sDup').textContent = d; $('sUnique').textContent = u; }
+function setStatus(msg, cls) { status.textContent = msg; status.className = 'status ' + cls; }
+
+$('run').onclick = run;
+$('copy').onclick = () => { if (!out.value) return; navigator.clipboard.writeText(out.value).then(() => setStatus('Скопировано', 'ok')); };
+$('clear').onclick = () => { inp.value = ''; out.value = ''; setStats(0,0,0); setStatus(''); };
+[inp, $('trim'), $('ci'), $('skipEmpty'), $('sortMode')].forEach(el => el.addEventListener('input', run));
+</script>
+</body>
+</html>
