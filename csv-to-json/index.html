@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CSV → JSON</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:160px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button[disabled] { opacity:.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+.optrow { display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; }
+.filebox { border:2px dashed #2c313c; border-radius:10px; padding:14px; text-align:center; cursor:pointer; transition:border-color .15s; }
+.filebox:hover { border-color:var(--acc); }
+.filebox .hint { color:var(--mut); font-size:13px; }
+.filebox.has { border-color:var(--ok); }
+.filebox.has .hint { color:var(--ok); }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:340px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.5; margin:0; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.empty { color:var(--mut); text-align:center; padding:18px; font-size:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CSV → JSON</h1>
+  <p class="sub">Конвертер CSV в JSON. Файл или вставка, опции, превью, копировать, скачать.</p>
+
+  <div class="card">
+    <div class="filebox" id="filebox">
+      <div class="hint" id="filehint">Нажми, чтобы загрузить .csv файл</div>
+      <input type="file" id="file" accept=".csv,text/csv,text/plain" hidden>
+    </div>
+    <div style="height:10px"></div>
+    <textarea id="csv" placeholder="Имя,Возраст,Город&#10;Аня,30,Москва&#10;Боб,25,Казань"></textarea>
+    <div class="optrow">
+      <label>Разделитель
+        <select id="delim">
+          <option value="auto">Авто</option>
+          <option value=",">Запятая ,</option>
+          <option value=";">Пункт ;</option>
+          <option value="tab">Табуляция</option>
+        </select>
+      </label>
+      <label>Типы значений
+        <select id="types">
+          <option value="auto">Авто (числа → number)</option>
+          <option value="str">Всё строкой</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="header" checked> Первая строка — заголовки</label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="convert">Конвертировать</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="download" disabled>Скачать .json</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h3 style="margin:0;font-size:14px;color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <pre id="out" style="margin-top:10px">…</pre>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+/* --- CSV parse (RFC-4180: кавычки, разделитель внутри кавычек, \r\n) --- */
+function parseCSV(text, delim) {
+  const rows = [];
+  let row = [], cur = '', inQ = false;
+  // normalize newlines: treat \r\n, \r, \n as row end
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"') {
+        if (text[i+1] === '"') { cur += '"'; i++; }
+        else inQ = false;
+      } else cur += c;
+    } else {
+      if (c === '"') inQ = true;
+      else if (c === delim) { row.push(cur); cur = ''; }
+      else if (c === '\n') { row.push(cur); rows.push(row); row = []; cur = ''; }
+      else if (c === '\r') {
+        row.push(cur); rows.push(row); row = []; cur = '';
+        if (text[i+1] === '\n') i++;
+      }
+      else cur += c;
+    }
+  }
+  // last field / row
+  row.push(cur);
+  if (row.length > 1 || row[0] !== '') rows.push(row);
+  // drop fully-empty rows
+  return rows.filter(r => !(r.length === 1 && r[0].trim() === ''));
+}
+
+function detectDelim(text) {
+  const firstLine = text.split(/\r?\n/, 1)[0] || '';
+  const counts = { ',': (firstLine.match(/,/g)||[]).length, ';': (firstLine.match(/;/g)||[]).length, '\t': (firstLine.match(/\t/g)||[]).length };
+  let best = ',', bn = -1;
+  for (const d in counts) if (counts[d] > bn) { bn = counts[d]; best = d; }
+  if (bn <= 0) return ',';
+  return best;
+}
+
+function toTyped(v) {
+  const t = v.trim();
+  if (t === '') return v; // keep empty as ''
+  // integer / float
+  if (/^-?\d+$/.test(t)) { const n = parseInt(t,10); if (Number.isSafeInteger(n)) return n; }
+  if (/^-?\d+\.\d+$/.test(t) && !/^0+\d/.test(t)) return parseFloat(t);
+  return v;
+}
+
+let lastJSON = '';
+
+function convert() {
+  const raw = $('csv').value;
+  const st = $('status');
+  if (!raw.trim()) { st.textContent = 'Вставь CSV или загрузи файл'; st.className = 'status bad'; return; }
+  let delim = $('delim').value;
+  if (delim === 'auto') delim = detectDelim(raw);
+  if (delim === 'tab') delim = '\t';
+  const rows = parseCSV(raw, delim);
+  if (rows.length === 0) { st.textContent = 'Пусто — не нашёл данных'; st.className = 'status bad'; return; }
+
+  const useHeader = $('header').checked;
+  const autoTypes = $('types').value === 'auto';
+  let data;
+  if (useHeader) {
+    const headers = rows[0].map(h => h.trim());
+    data = rows.slice(1).map(r => {
+      const o = {};
+      headers.forEach((h, i) => {
+        const v = r[i] !== undefined ? r[i] : '';
+        o[h || ('col'+i)] = autoTypes ? toTyped(v) : v;
+      });
+      return o;
+    });
+  } else {
+    data = rows.map(r => r.map(v => autoTypes ? toTyped(v) : v));
+  }
+  lastJSON = JSON.stringify(data, null, 2);
+  $('out').textContent = lastJSON;
+  const n = data.length;
+  st.textContent = 'OK · ' + n + ' строк' + (useHeader ? ' · ' + rows[0].length + ' колонк(и)' : '');
+  st.className = 'status ok';
+  $('copy').disabled = false;
+  $('download').disabled = false;
+}
+
+function baseName() {
+  const f = $('file').files[0];
+  if (f) { const m = f.name.replace(/\.csv$/i,''); if (m) return m; }
+  return 'data';
+}
+
+/* --- file load --- */
+$('filebox').addEventListener('click', () => $('file').click());
+$('file').addEventListener('change', () => {
+  const f = $('file').files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = () => {
+    $('csv').value = r.result;
+    $('filehint').textContent = f.name + ' · ' + (f.size/1024).toFixed(1) + ' KB';
+    $('filebox').classList.add('has');
+  };
+  r.readAsText(f, 'utf-8');
+});
+
+/* --- buttons --- */
+$('convert').addEventListener('click', convert);
+$('copy').addEventListener('click', () => {
+  if (!lastJSON) return;
+  navigator.clipboard.writeText(lastJSON).then(() => {
+    const b = $('copy'); const t = b.textContent; b.textContent = 'Скопировано ✓';
+    setTimeout(() => b.textContent = t, 1400);
+  });
+});
+$('download').addEventListener('click', () => {
+  if (!lastJSON) return;
+  const blob = new Blob([lastJSON], {type: 'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = baseName() + '.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+$('clear').addEventListener('click', () => {
+  $('csv').value = ''; $('out').textContent = '…'; $('status').textContent = '';
+  $('status').className = 'status';
+  $('file').value = ''; $('filehint').textContent = 'Нажми, чтобы загрузить .csv файл';
+  $('filebox').classList.remove('has');
+  $('copy').disabled = true; $('download').disabled = true;
+  $('csv').focus();
+});
+/* re-run on option change if there is input */
+['delim','types','header'].forEach(id => $(id).addEventListener('change', () => { if ($('csv').value.trim()) convert(); }));
+</script>
+</body>
+</html>
