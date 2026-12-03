@@ -3,84 +3,157 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Tools</title>
+    <title>tools</title>
     <style>
         :root {
-            --bg: #0a0a0f;
-            --panel: #1a1a2e;
-            --text: #e0e0e0;
-            --accent: #4a9eff;
+            --bg: #000;
+            --green: #00ff41;
+            --green-dim: #008f11;
         }
         * { margin: 0; padding: 0; box-sizing: border-box; }
         html, body { height: 100vh; overflow: hidden; }
         body {
             background: var(--bg);
-            color: var(--text);
-            font-family: 'Segoe UI', sans-serif;
+            color: var(--green);
+            font-family: 'Courier New', monospace;
             padding: 16px;
+            font-size: 14px;
+            line-height: 1.5;
         }
-        .container {
-            max-width: 600px;
-            margin: 0 auto;
+        .terminal {
             height: 100%;
             display: flex;
             flex-direction: column;
         }
-        h1 {
-            font-size: 24px;
-            margin-bottom: 16px;
-            color: var(--accent);
-        }
-        .tools {
+        .output {
             flex: 1;
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-            gap: 12px;
-            align-content: start;
             overflow-y: auto;
         }
-        .tool-card {
-            background: var(--panel);
-            border-radius: 8px;
-            padding: 16px;
-            text-align: center;
-            text-decoration: none;
-            color: var(--text);
-            transition: transform 0.1s;
+        .line { margin-bottom: 4px; }
+        .header {
+            color: var(--green);
+            font-weight: bold;
+            margin-bottom: 12px;
         }
-        .tool-card:hover {
-            transform: scale(1.03);
-            border-color: var(--accent);
-        }
-        .tool-card h3 {
-            font-size: 14px;
+        .tool-list { margin-left: 8px; }
+        .tool-item {
+            display: inline-block;
+            margin-right: 16px;
             margin-bottom: 4px;
+            color: var(--green);
+            text-decoration: none;
+            cursor: pointer;
         }
-        .tool-card p {
-            font-size: 11px;
-            color: #888;
+        .tool-item:hover {
+            color: #fff;
+            text-shadow: 0 0 8px var(--green);
+        }
+        .input-line {
+            display: flex;
+            align-items: center;
+            margin-top: 12px;
+            border-top: 1px solid var(--green-dim);
+            padding-top: 8px;
+        }
+        .prompt {
+            color: var(--green);
+            margin-right: 8px;
+        }
+        input {
+            background: transparent;
+            border: none;
+            color: var(--green);
+            font-family: inherit;
+            font-size: inherit;
+            flex: 1;
+            outline: none;
+        }
+        .help {
+            color: var(--green-dim);
+            margin-top: 8px;
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <h1>🔧 Tools</h1>
-        <div class="tools" id="tools"></div>
+    <div class="terminal">
+        <div class="output" id="output">
+            <div class="line header">╔══════════════════════════════════════╗</div>
+            <div class="line header">║         TOOLS v0.1                  ║</div>
+            <div class="line header">╚══════════════════════════════════════╝</div>
+            <div class="line"> </div>
+            <div class="line">Доступные тулзы:</div>
+            <div class="tool-list" id="tool-list"></div>
+            <div class="line help"> </div>
+            <div class="line help">Команды: ls, help, clear</div>
+        </div>
+        <div class="input-line">
+            <span class="prompt">user@tools:~$</span>
+            <input type="text" id="cmd" autocomplete="off">
+        </div>
     </div>
     <script>
-        // TODO: загрузить список тулз (файл tools.json или hardcode)
         const tools = [
-            { name: 'Tool 1', desc: 'Описание', path: 'tool1/' },
-            { name: 'Tool 2', desc: 'Описание', path: 'tool2/' }
+            { name: 'pdf-merge', desc: 'Объединить PDF', path: 'pdf-merge/' },
+            { name: 'color-pick', desc: 'Пипетка цвета', path: 'color-pick/' },
+            { name: 'qr-gen', desc: 'QR-код', path: 'qr-gen/' },
+            { name: 'json-fmt', desc: 'JSON формат', path: 'json-fmt/' }
         ];
-        const el = document.getElementById('tools');
+
+        const output = document.getElementById('output');
+        const cmdInput = document.getElementById('cmd');
+        const toolList = document.getElementById('tool-list');
+
         tools.forEach(t => {
-            const a = document.createElement('a');
-            a.className = 'tool-card';
-            a.href = t.path;
-            a.innerHTML = `<h3>${t.name}</h3><p>${t.desc}</p>`;
-            el.appendChild(a);
+            const span = document.createElement('span');
+            span.className = 'tool-item';
+            span.textContent = t.name;
+            span.onclick = () => window.location.href = t.path;
+            toolList.appendChild(span);
         });
+
+        function printLine(text, cls = '') {
+            const div = document.createElement('div');
+            div.className = 'line ' + cls;
+            div.textContent = text;
+            output.appendChild(div);
+            output.scrollTop = output.scrollHeight;
+        }
+
+        function execute(cmd) {
+            const parts = cmd.trim().split(' ');
+            const command = parts[0];
+
+            if (command === 'clear' || command === 'cls') {
+                output.innerHTML = '';
+            } else if (command === 'help' || command === '?') {
+                printLine('Команды:');
+                printLine('  ls       - список тулзов');
+                printLine('  help     - эта справка');
+                printLine('  clear    - очистить экран');
+                printLine('  <тулза>  - открыть тулзу');
+            } else if (command === 'ls' || command === 'ls -la') {
+                printLine('total ' + tools.length);
+                tools.forEach(t => {
+                    printLine('drwxr-xr-x  user  user  ' + t.name.padEnd(12) + ' ' + t.desc);
+                });
+            } else if (tools.find(t => t.name === command)) {
+                window.location.href = tools.find(t => t.name === command).path;
+            } else if (command) {
+                printLine(command + ': command not found');
+                printLine('Введите "help" для списка команд');
+            }
+        }
+
+        cmdInput.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                const cmd = cmdInput.value;
+                printLine('user@tools:~$ ' + cmd);
+                execute(cmd);
+                cmdInput.value = '';
+            }
+        });
+
+        cmdInput.focus();
     </script>
 </body>
 </html>
