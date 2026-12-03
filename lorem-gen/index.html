@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lorem Gen — генератор lorem ipsum</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select, input[type=number] { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+input[type=number] { width:70px; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:380px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre-wrap; word-break:break-word; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Lorem Gen</h1>
+  <p class="sub">Генератор lorem ipsum: абзацы, предложения, слова. Латиница или кириллица.</p>
+
+  <div class="card">
+    <div class="row">
+      <label>Тип
+        <select id="type">
+          <option value="paragraphs">Абзацы</option>
+          <option value="sentences">Предложения</option>
+          <option value="words">Слова</option>
+        </select>
+      </label>
+      <label>Кол-во
+        <input type="number" id="count" value="3" min="1" max="500">
+      </label>
+      <label>Язык
+        <select id="lang">
+          <option value="la" selected>Латиница</option>
+          <option value="ru">Кириллица</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <button id="gen">Сгенерировать</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="dl" disabled>Скачать .txt</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin:0">
+      <h3 style="margin:0; font-size:14px; color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <pre id="out" style="margin-top:10px">—</pre>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const typeSel = $('type'), countInp = $('count'), langSel = $('lang');
+const out = $('out'), status = $('status'), stats = $('stats');
+let result = '';
+
+// --- Latin word pool ---
+const LA_WORDS = [
+  'lorem','ipsum','dolor','sit','amet','consectetur','adipiscing','elit','sed','do',
+  'eiusmod','tempor','incididunt','ut','labore','et','dolore','magna','aliqua','enim',
+  'ad','minim','veniam','quis','nostrud','exercitation','ullamco','laboris','nisi','aliquip',
+  'ex','ea','commodo','consequat','duis','aute','irure','in','reprehenderit','voluptate',
+  'velit','esse','cillum','fugiat','nulla','pariatur','excepteur','sint','occaecat','cupidatat',
+  'non','proident','sunt','culpa','qui','officia','deserunt','mollit','anim','id',
+  'est','laborum','sed','ea','quis','autem','vel','eum','saepe','minus',
+  'quod','maxime','placeat','facere','possimus','omnis','voluptas','assumenda','repellendus',
+  'fugit','harum','quidem','rerum','facilis','expedita','distinctio','nam','libero','tempore'
+];
+
+// --- Russian word pool ---
+const RU_WORDS = [
+  'лорем','ипсум','долор','сит','амет','консектетур','адипискинг','элит','сед','до',
+  'иусмод','темпор','инцидидунт','ут','лаборе','эт','долоре','магна','аликуа','эним',
+  'ад','миним','вениам','квис','нострод','экзерcitation','улламок','лаборис','ниси','аликвип',
+  'экс','эа','коммодо','консекват','дуис','ауте','ируре','ин','рэпрэндерит','волуптате',
+  'велит','эссе','цилум','фугиат','нулла','парихатюр','эксцептур','синт','оккаэкат','купидатат',
+  'нон','проидент','сунт','кульпа','кви','официя','десерунт','молит','аним','ид',
+  'эст','лаборум','сед','эа','квис','аутем','вел','еум','сапе','минус',
+  'квод','максиме','плацеат','фацере','поссимус','омнис','волуптас','ассуменда','репеллендус',
+  'фугит','харум','кидем','рерум','фацелис','экспедита','дистинцио','нам','либэро','темпоере'
+];
+
+function rand(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function genSentence(words, n) {
+  const count = Math.max(6, Math.floor(n / 2) + Math.floor(Math.random() * 6));
+  const ws = [];
+  for (let i = 0; i < count; i++) ws.push(rand(words));
+  let s = ws.join(' ');
+  s = s.charAt(0).toUpperCase() + s.slice(1);
+  return s + '.';
+}
+
+function genParagraph(words, sentences) {
+  const parts = [];
+  for (let i = 0; i < sentences; i++) parts.push(genSentence(words, 8));
+  return parts.join(' ');
+}
+
+function generate() {
+  const type = typeSel.value;
+  let count = parseInt(countInp.value, 10);
+  if (isNaN(count) || count < 1) count = 1;
+  if (count > 500) count = 500;
+  const words = langSel.value === 'la' ? LA_WORDS : RU_WORDS;
+
+  if (type === 'paragraphs') {
+    const parts = [];
+    for (let i = 0; i < count; i++) parts.push(genParagraph(words, 3 + Math.floor(Math.random() * 4)));
+    result = parts.join('\n\n');
+  } else if (type === 'sentences') {
+    const parts = [];
+    for (let i = 0; i < count; i++) parts.push(genSentence(words, 8));
+    result = parts.join(' ');
+  } else {
+    result = Array.from({length: count}, () => rand(words)).join(' ');
+  }
+
+  out.textContent = result;
+  const wc = result.split(/\s+/).filter(Boolean).length;
+  stats.textContent = wc + ' слов · ' + result.length + ' символов';
+  status.textContent = '';
+  $('copy').disabled = false;
+  $('dl').disabled = false;
+}
+
+$('gen').onclick = generate;
+
+$('copy').onclick = async () => {
+  if (!result) return;
+  try {
+    await navigator.clipboard.writeText(result);
+    status.textContent = 'Скопировано';
+    status.className = 'status ok';
+    setTimeout(() => { status.textContent = ''; }, 2000);
+  } catch(e) {
+    status.textContent = 'Ошибка копирования';
+    status.className = 'status bad';
+  }
+};
+
+$('dl').onclick = () => {
+  if (!result) return;
+  const blob = new Blob([result], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'lorem.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+$('clear').onclick = () => {
+  result = '';
+  out.textContent = '—';
+  stats.textContent = '';
+  status.textContent = '';
+  $('copy').disabled = true;
+  $('dl').disabled = true;
+};
+
+// Generate on load
+generate();
+</script>
+</body>
+</html>
