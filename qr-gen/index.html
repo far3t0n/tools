@@ -24,7 +24,7 @@
         .controls label { margin-right: 16px; cursor: pointer; }
         .controls input[type=range] { vertical-align: middle; }
         #result { text-align: center; margin-top: 16px; }
-        #result img { image-rendering: pixelated; border: 8px solid #fff; max-width: 100%; }
+        #result img { border: 8px solid #fff; max-width: 100%; image-rendering: pixelated; }
         .actions { margin-top: 12px; text-align: center; }
         button {
             background: transparent; color: var(--green); border: 1px solid var(--green);
@@ -44,6 +44,7 @@
     <div id="result"><div class="empty">Введите текст — QR появится тут</div></div>
     <div class="actions">
         <button id="dl">Скачать PNG</button>
+        <button id="tg">Поделиться в ТГ</button>
     </div>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script>
@@ -53,6 +54,7 @@
         const darkEl = document.getElementById('dark');
         const result = document.getElementById('result');
         const dlBtn = document.getElementById('dl');
+        const tgBtn = document.getElementById('tg');
 
         function render() {
             const text = textEl.value.trim();
@@ -71,16 +73,47 @@
             });
         }
 
+        // Получаем PNG blob из img (base64 data URL)
+        function getQRPng(cb) {
+            const img = result.querySelector('img');
+            if (!img || !img.src) return cb(null);
+            fetch(img.src)
+                .then(r => r.blob())
+                .then(blob => cb(blob))
+                .catch(() => cb(null));
+        }
+
         textEl.addEventListener('input', render);
         sizeEl.addEventListener('input', () => { sizeVal.textContent = sizeEl.value; render(); });
         darkEl.addEventListener('change', render);
         dlBtn.addEventListener('click', () => {
-            const img = result.querySelector('img');
-            if (!img) return;
-            const a = document.createElement('a');
-            a.href = img.src;
-            a.download = 'qr.png';
-            a.click();
+            getQRPng((blob) => {
+                if (!blob) return;
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'qr.png';
+                a.click();
+                URL.revokeObjectURL(url);
+            });
+        });
+        tgBtn.addEventListener('click', () => {
+            getQRPng((blob) => {
+                if (!blob) return;
+                if (navigator.share && navigator.canShare) {
+                    const file = new File([blob], 'qr.png', { type: 'image/png' });
+                    if (navigator.canShare({ files: [file] })) {
+                        navigator.share({ files: [file], title: 'QR' }).catch(() => {});
+                        return;
+                    }
+                }
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'qr.png';
+                a.click();
+                URL.revokeObjectURL(url);
+            });
         });
 
         render();
