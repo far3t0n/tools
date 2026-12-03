@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HTML Escape</title>
+    <style>
+        :root {
+            --bg: #000;
+            --green: #00ff41;
+            --green-dim: #008f11;
+            --red: #ff4444;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            color: var(--green);
+            font-family: 'Courier New', monospace;
+            padding: 16px;
+            font-size: 14px;
+            line-height: 1.5;
+            min-height: 100vh;
+        }
+        .header {
+            font-weight: bold;
+            margin-bottom: 12px;
+            font-size: 18px;
+        }
+        .sub {
+            color: var(--green-dim);
+            margin-bottom: 16px;
+        }
+        .back {
+            display: inline-block;
+            margin-bottom: 12px;
+            color: var(--green-dim);
+            text-decoration: none;
+            cursor: pointer;
+        }
+        .back:hover { color: #fff; }
+        label {
+            display: block;
+            margin-bottom: 4px;
+            color: var(--green-dim);
+        }
+        textarea {
+            width: 100%;
+            min-height: 120px;
+            background: #0a0a0a;
+            border: 1px solid var(--green-dim);
+            color: var(--green);
+            font-family: inherit;
+            font-size: inherit;
+            padding: 8px;
+            resize: vertical;
+            outline: none;
+        }
+        textarea:focus { border-color: var(--green); }
+        .options {
+            display: flex;
+            gap: 12px;
+            margin: 12px 0;
+            flex-wrap: wrap;
+        }
+        .options label {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            color: var(--green);
+            cursor: pointer;
+        }
+        input[type="checkbox"] { accent-color: var(--green); }
+        .btn {
+            background: var(--green-dim);
+            border: 1px solid var(--green);
+            color: #fff;
+            font-family: inherit;
+            font-size: inherit;
+            padding: 8px 16px;
+            cursor: pointer;
+            margin-right: 8px;
+            margin-bottom: 8px;
+        }
+        .btn:hover { background: var(--green); color: #000; }
+        .btn.secondary { border-color: var(--green-dim); }
+        .output {
+            margin-top: 16px;
+            padding: 12px;
+            border: 1px solid var(--green-dim);
+            background: #0a0a0a;
+            min-height: 60px;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        .output:empty::before {
+            content: '— результат —';
+            color: var(--green-dim);
+        }
+        .stats {
+            margin-top: 8px;
+            color: var(--green-dim);
+            font-size: 12px;
+        }
+        .error {
+            color: var(--red);
+            margin-top: 8px;
+        }
+    </style>
+</head>
+<body>
+    <a class="back" href="../">← back to tools</a>
+    <div class="header">HTML ESCAPE</div>
+    <div class="sub">Экранировать HTML спецсимволы для безопасной вставки в HTML/атрибуты</div>
+
+    <label>Текст для экранирования</label>
+    <textarea id="input" placeholder='Введите текст, например: <div class="test">&amp;</div>'>
+<div class="user-card">
+    <span>John &amp; Jane</span>
+    <p>Price: $100 &lt; 200</p>
+</div></textarea>
+
+    <div class="options">
+        <label><input type="checkbox" id="opt-amp" checked> &amp;</label>
+        <label><input type="checkbox" id="opt-lt" checked> &lt;</label>
+        <label><input type="checkbox" id="opt-gt" checked> &gt;</label>
+        <label><input type="checkbox" id="opt-quote" checked> &quot;</label>
+        <label><input type="checkbox" id="opt-apos" checked> &#39;</label>
+    </div>
+
+    <button class="btn" id="btn-escape">Экранировать</button>
+    <button class="btn secondary" id="btn-unescape">Деэкранировать</button>
+    <button class="btn secondary" id="btn-copy">Копировать</button>
+    <button class="btn secondary" id="btn-clear">Очистить</button>
+
+    <div class="output" id="output"></div>
+    <div class="stats" id="stats"></div>
+    <div class="error" id="error"></div>
+
+    <script>
+        const input = document.getElementById('input');
+        const output = document.getElementById('output');
+        const stats = document.getElementById('stats');
+        const error = document.getElementById('error');
+
+        function getOptions() {
+            return {
+                amp: document.getElementById('opt-amp').checked,
+                lt: document.getElementById('opt-lt').checked,
+                gt: document.getElementById('opt-gt').checked,
+                quote: document.getElementById('opt-quote').checked,
+                apos: document.getElementById('opt-apos').checked
+            };
+        }
+
+        function escapeHtml(text, opts) {
+            let result = text;
+            if (opts.amp) result = result.replace(/&/g, '&amp;');
+            if (opts.lt) result = result.replace(/</g, '&lt;');
+            if (opts.gt) result = result.replace(/>/g, '&gt;');
+            if (opts.quote) result = result.replace(/"/g, '&quot;');
+            if (opts.apos) result = result.replace(/'/g, '&#39;');
+            return result;
+        }
+
+        function unescapeHtml(text) {
+            return text
+                .replace(/&lt;/g, '<')
+                .replace(/&gt;/g, '>')
+                .replace(/&quot;/g, '"')
+                .replace(/&#39;/g, "'")
+                .replace(/&amp;/g, '&');
+        }
+
+        document.getElementById('btn-escape').addEventListener('click', () => {
+            error.textContent = '';
+            const text = input.value;
+            if (!text) {
+                error.textContent = 'Введите текст';
+                return;
+            }
+            const opts = getOptions();
+            const result = escapeHtml(text, opts);
+            output.textContent = result;
+            const origLen = text.length;
+            const newLen = result.length;
+            stats.textContent = `Было: ${origLen} симв. → Стало: ${newLen} симв. (${newLen - origLen >= 0 ? '+' : ''}${newLen - origLen})`;
+        });
+
+        document.getElementById('btn-unescape').addEventListener('click', () => {
+            error.textContent = '';
+            const text = input.value;
+            if (!text) {
+                error.textContent = 'Введите текст';
+                return;
+            }
+            const result = unescapeHtml(text);
+            output.textContent = result;
+            stats.textContent = `Было: ${text.length} симв. → Стало: ${result.length} симв. (${result.length - text.length >= 0 ? '+' : ''}${result.length - text.length})`;
+        });
+
+        document.getElementById('btn-copy').addEventListener('click', () => {
+            if (!output.textContent) {
+                error.textContent = 'Нечего копировать';
+                return;
+            }
+            navigator.clipboard.writeText(output.textContent).then(() => {
+                stats.textContent = 'Скопировано в буфер обмена ✓';
+            });
+        });
+
+        document.getElementById('btn-clear').addEventListener('click', () => {
+            input.value = '';
+            output.textContent = '';
+            stats.textContent = '';
+            error.textContent = '';
+        });
+    </script>
+</body>
+</html>
