@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Time Ago — «N дней назад»</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:70px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+.optrow { display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:340px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre-wrap; }
+.big { font-size:26px; color:#fff; font-family:system-ui,sans-serif; font-weight:600; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Time Ago</h1>
+  <p class="sub">«N дней назад» / «через N часов» из даты. Unix, ISO, дата-время — один результат. Обновляется каждую секунду.</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="1759970000  или  2026-10-10 12:00:00  или  2026-10-10T12:00:00Z"></textarea>
+    <div class="optrow">
+      <label>Основа
+        <select id="base">
+          <option value="now">Сейчас (живое)</option>
+          <option value="fixed">Фиксированная дата</option>
+        </select>
+      </label>
+      <label id="baseBox" style="display:none">
+        <input type="text" id="baseDate" placeholder="2026-12-03 22:00:00" style="background:#12141a;border:1px solid #2c313c;color:var(--fg);border-radius:8px;padding:7px 10px;font-size:13px;font-family:inherit;width:200px">
+      </label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="now">Вставить текущее время</button>
+      <button class="ghost" id="convert">Показать</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h3 style="margin:0;font-size:14px;color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <div class="big" id="big">…</div>
+    <pre id="out" style="margin-top:10px"></pre>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+/* --- парсинг даты (как в timestamp-conv) --- */
+function parseDate(raw) {
+  const t = raw.trim();
+  if (!t) return null;
+  if (/^-?\d+$/.test(t)) {
+    let n = parseInt(t, 10);
+    if (Math.abs(n) > 100000000000) return new Date(n);
+    return new Date(n * 1000);
+  }
+  const d = new Date(t);
+  if (!isNaN(d)) return d;
+  const m = t.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?$/);
+  if (m) {
+    const ms = m[7] ? parseInt(m[7].slice(0,3) + '0'.repeat(Math.max(0,3-m[7].length)),10) : 0;
+    return new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +m[6], ms);
+  }
+  const m2 = t.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m2) return new Date(+m2[1], +m2[2]-1, +m2[3]);
+  return null;
+}
+
+/* --- русская плюрализация --- */
+function plural(n, one, few, many) {
+  const a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b > 1 && b < 5) return few;
+  if (b === 1) return one;
+  return many;
+}
+function unitWord(sec) {
+  // возвращает [число, [ед.мн,род.мн,множ.мн]] для наиболее крупной значимой единицы
+  if (sec < 1) return [0, ['секунду','секунды','секунд']];
+  if (sec < 60) return [Math.floor(sec), ['секунду','секунды','секунд']];
+  if (sec < 3600) return [Math.floor(sec/60), ['минуту','минуты','минут']];
+  if (sec < 86400) return [Math.floor(sec/3600), ['час','часа','часов']];
+  if (sec < 86400*7) return [Math.floor(sec/86400), ['день','дня','дней']];
+  if (sec < 86400*30) return [Math.floor(sec/86400/7), ['неделю','недели','недель']];
+  if (sec < 86400*365) return [Math.floor(sec/86400/30), ['месяц','месяца','месяцев']];
+  return [Math.floor(sec/86400/365), ['год','года','лет']];
+}
+function relPhrase(sec) {
+  const [n, forms] = unitWord(sec);
+  if (n === 0) return 'только что';
+  const word = plural(n, forms[0], forms[1], forms[2]);
+  return n + ' ' + word;
+}
+
+let timer = null;
+let baseDate = null; // Date|null — null = live now
+
+function render() {
+  const raw = $('inp').value;
+  const st = $('status');
+  if (!raw.trim()) { st.textContent = 'Вставь дату'; st.className = 'status bad'; $('big').textContent = '…'; $('out').textContent = ''; return; }
+  const d = parseDate(raw);
+  if (!d || isNaN(d)) { st.textContent = 'Не распознал: «' + raw.trim() + '»'; st.className = 'status bad'; $('big').textContent = '…'; $('out').textContent = ''; return; }
+
+  const now = baseDate && !isNaN(baseDate) ? baseDate : new Date();
+  const diff = (d.getTime() - now.getTime()) / 1000; // + = в будущем
+  const abs = Math.abs(diff);
+  const phrase = relPhrase(Math.floor(abs));
+  const dir = Math.abs(diff) < 1 ? 'сейчас' : (diff > 0 ? 'через ' + phrase : phrase + ' назад');
+
+  $('big').textContent = dir;
+  const pad = n => String(n).padStart(2,'0');
+  const y = d.getFullYear(), mo = d.getMonth()+1, da = d.getDate();
+  const h = d.getHours(), mi = d.getMinutes(), s = d.getSeconds();
+  $('out').textContent =
+    'Дата/время:    ' + y + '-' + pad(mo) + '-' + pad(da) + ' ' + pad(h) + ':' + pad(mi) + ':' + pad(s) + '\n' +
+    'ISO 8601:      ' + d.toISOString() + '\n' +
+    'Unix (сек):    ' + Math.floor(d.getTime()/1000) + '\n' +
+    'Основа:        ' + (baseDate && !isNaN(baseDate) ? baseDate.toISOString().replace('T',' ').slice(0,19) + ' (фикс.)' : 'сейчас ' + now.toISOString().replace('T',' ').slice(0,19)) + '\n' +
+    'Разница:       ' + (diff>=0?'+':'') + Math.floor(diff) + ' сек';
+  st.textContent = 'OK' + (baseDate && !isNaN(baseDate) ? ' (статично)' : ' (живёт)');
+  st.className = 'status ok';
+  $('copy').disabled = false;
+}
+
+function startTimer() {
+  stopTimer();
+  if ($('base').value === 'now') {
+    timer = setInterval(render, 1000);
+  }
+}
+function stopTimer() { if (timer) { clearInterval(timer); timer = null; } }
+
+$('base').addEventListener('change', () => {
+  $('baseBox').style.display = $('base').value === 'fixed' ? 'flex' : 'none';
+  if ($('base').value === 'fixed') {
+    const bd = parseDate($('baseDate').value);
+    baseDate = bd;
+  } else { baseDate = null; }
+  render(); startTimer();
+});
+$('baseDate').addEventListener('input', () => {
+  baseDate = parseDate($('baseDate').value);
+  render();
+});
+$('convert').addEventListener('click', () => { render(); startTimer(); });
+$('now').addEventListener('click', () => {
+  $('inp').value = new Date().toISOString().replace('T',' ').slice(0,19);
+  render(); startTimer();
+});
+$('copy').addEventListener('click', () => {
+  const txt = $('big').textContent + '\n' + $('out').textContent;
+  if (!txt) return;
+  navigator.clipboard.writeText(txt).then(() => {
+    const b = $('copy'); const t = b.textContent; b.textContent = 'Скопировано ✓';
+    setTimeout(() => b.textContent = t, 1400);
+  });
+});
+$('clear').addEventListener('click', () => {
+  $('inp').value = ''; $('out').textContent = ''; $('big').textContent = '…';
+  $('status').textContent = ''; $('status').className = 'status'; $('copy').disabled = true;
+  stopTimer(); $('inp').focus();
+});
+$('inp').addEventListener('keydown', e => { if (e.key === 'Enter') { render(); startTimer(); } });
+</script>
+</body>
+</html>
