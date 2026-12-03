@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Конвертер размера файла</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:70px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+.optrow { display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:340px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre-wrap; word-break:break-all; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+table { width:100%; border-collapse:collapse; margin-top:12px; }
+th, td { text-align:left; padding:7px 10px; border-bottom:1px solid #262a33; font-size:13px; }
+th { color:var(--mut); font-weight:500; }
+td { font-family:ui-monospace,Menlo,Consolas,monospace; }
+.hint { color:var(--mut); font-size:12px; margin-top:10px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Конвертер размера файла</h1>
+  <p class="sub">Переводит байты в КБ/МБ/ГБ/ТБ и обратно. Принимает число с единицей (150 MB, 2 gb, 1024 байт) или просто число в байтах.</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="150 MB  /  2 гб  /  104857600  /  5 гигабайт"></textarea>
+    <div class="optrow">
+      <label>Система
+        <select id="base">
+          <option value="1024">1024 (ИБ, как в ОС)</option>
+          <option value="1000">1000 (ГБ, как у производителей)</option>
+        </select>
+      </label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="convert">Конвертировать</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+    <div class="hint">Единицы: б/байт/B, кб/KB, мб/MB, гб/GB, тб/TB. Без единицы — байты.</div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h3 style="margin:0;font-size:14px;color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <table id="table" style="display:none">
+      <thead><tr><th>Единица</th><th>Значение</th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <pre id="out" style="display:none"></pre>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), out = $('out'), status = $('status'),
+      base = $('base'), copyBtn = $('copy'), table = $('table'), tbody = $('tbody');
+
+let resultText = '';
+
+const UNITS = [
+  { name: 'Байты',  si: 'B',  factor: 0 },
+  { name: 'КБ',     si: 'KB', factor: 1 },
+  { name: 'МБ',     si: 'MB', factor: 2 },
+  { name: 'ГБ',     si: 'GB', factor: 3 },
+  { name: 'ТБ',     si: 'TB', factor: 4 },
+];
+
+// parse input -> bytes (number)
+function parseInput(raw, b) {
+  const s = raw.trim();
+  if (!s) return null;
+  const m = s.match(/^([0-9]*[.,]?[0-9]+)\s*([a-zA-Z\u0410-\u044f]*)$/);
+  if (!m) return NaN;
+  const num = parseFloat(m[1].replace(/(\d),(?=\d)/g, '\$1.').replace(/,/g, ''));
+  if (isNaN(num)) return NaN;
+  const unit = (m[2] || '').toLowerCase().replace(/s$/, '');
+  const map = {
+    '': 0, 'b': 0, 'байт': 0, 'байта': 0, 'байтов': 0,
+    'kb': 1, 'кб': 1,
+    'mb': 2, 'мб': 2,
+    'gb': 3, 'гб': 3, 'гиб': 3,
+    'tb': 4, 'тб': 4, 'тиб': 4,
+    // binary explicit
+    'ib': 0, 'киб': 1, 'мив': 2, 'гиб': 3,
+  };
+  if (!(unit in map)) return 'UNKNOWN_UNIT:' + unit;
+  const mult = Math.pow(b, map[unit]);
+  return num * mult;
+}
+
+function fmt(n) {
+  // trim to 6 significant decimals, avoid float noise
+  if (n === 0) return '0';
+  if (Math.abs(n) >= 1e15) return n.toExponential(4);
+  let s = n.toLocaleString('ru-RU', { maximumFractionDigits: 6 });
+  return s;
+}
+
+function doConvert() {
+  const raw = inp.value;
+  const b = parseInt(base.value, 10);
+  status.className = 'status';
+  status.textContent = '';
+  table.style.display = 'none';
+  out.style.display = 'none';
+  copyBtn.disabled = true;
+  resultText = '';
+  if (!raw.trim()) {
+    status.textContent = 'Введите значение';
+    status.className = 'status bad';
+    return;
+  }
+  const bytes = parseInput(raw, b);
+  if (typeof bytes === 'string' && bytes.startsWith('UNKNOWN_UNIT')) {
+    status.textContent = 'Неизвестная единица: ' + bytes.slice(14);
+    status.className = 'status bad';
+    return;
+  }
+  if (bytes === null || isNaN(bytes) || !isFinite(bytes) || bytes < 0) {
+    status.textContent = 'Не удалось разобрать значение';
+    status.className = 'status bad';
+    return;
+  }
+  const rows = UNITS.map(u => {
+    const val = bytes / Math.pow(b, u.factor);
+    return `<tr><td>${u.name}</td><td>${fmt(val)}</td></tr>`;
+  }).join('');
+  tbody.innerHTML = rows;
+  table.style.display = 'table';
+  resultText = UNITS.map(u => {
+    const val = bytes / Math.pow(b, u.factor);
+    return u.name + ': ' + fmt(val);
+  }).join('\n');
+  status.textContent = 'OK · база ' + b;
+  status.className = 'status ok';
+  copyBtn.disabled = false;
+}
+
+$('convert').onclick = doConvert;
+$('copy').onclick = () => {
+  navigator.clipboard.writeText(resultText).then(() => {
+    copyBtn.textContent = 'Скопировано!';
+    setTimeout(() => copyBtn.textContent = 'Копировать', 1200);
+  }).catch(() => {
+    const ta = document.createElement('textarea');
+    ta.value = resultText; document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); document.body.removeChild(ta);
+    copyBtn.textContent = 'Скопировано!';
+    setTimeout(() => copyBtn.textContent = 'Копировать', 1200);
+  });
+};
+$('clear').onclick = () => {
+  inp.value = ''; out.textContent = ''; status.textContent = '';
+  status.className = 'status'; copyBtn.disabled = true; resultText = '';
+  table.style.display = 'none';
+};
+
+inp.addEventListener('input', doConvert);
+base.addEventListener('change', doConvert);
+</script>
+</body>
+</html>
