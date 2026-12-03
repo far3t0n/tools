@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Timestamp Converter</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:70px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+.optrow { display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:340px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre-wrap; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+table { width:100%; border-collapse:collapse; margin-top:12px; }
+th, td { text-align:left; padding:7px 10px; border-bottom:1px solid #262a33; font-size:13px; }
+th { color:var(--mut); font-weight:500; }
+td { font-family:ui-monospace,Menlo,Consolas,monospace; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Timestamp Converter</h1>
+  <p class="sub">Unix timestamp ↔ дата. Время, ISO, ISO-8601, выбор часового пояса, «текущее время». Одна строка — один результат.</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="1759970000  или  2026-10-10 12:00:00  или  2026-10-10T12:00:00Z"></textarea>
+    <div class="optrow">
+      <label>Часовой пояс
+        <select id="tz">
+          <option value="local">Локальный</option>
+          <option value="utc">UTC</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="ms"> Миллисекунды (×1000 → сек)</label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button id="now">Текущее время</button>
+      <button class="ghost" id="convert">Конвертировать</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h3 style="margin:0;font-size:14px;color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <pre id="out">…</pre>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const pad = n => String(n).padStart(2, '0');
+
+/* --- форматирование даты в выбранном поясе --- */
+function fmtParts(d, tz) {
+  if (tz === 'utc') return {
+    y: d.getUTCFullYear(), mo: d.getUTCMonth()+1, da: d.getUTCDate(),
+    h: d.getUTCHours(), mi: d.getUTCMinutes(), s: d.getUTCSeconds()
+  };
+  return {
+    y: d.getFullYear(), mo: d.getMonth()+1, da: d.getDate(),
+    h: d.getHours(), mi: d.getMinutes(), s: d.getSeconds()
+  };
+}
+function human(d, tz) {
+  const p = fmtParts(d, tz);
+  return p.y + '-' + pad(p.mo) + '-' + pad(p.da) + ' ' + pad(p.h) + ':' + pad(p.mi) + ':' + pad(p.s)
+    + (tz === 'utc' ? ' UTC' : ' ' + Intl.DateTimeFormat().resolvedOptions().timeZone);
+}
+function iso(d, tz) {
+  return tz === 'utc' ? d.toISOString() : d.toISOString().replace('Z', ' ' + tzOff(d));
+}
+function tzOff(d) {
+  const off = -d.getTimezoneOffset();
+  const s = off >= 0 ? '+' : '-';
+  const m = Math.abs(off);
+  return s + pad(Math.floor(m/60)) + ':' + pad(m % 60);
+}
+
+/* --- парсинг входа --- */
+function parseInput(raw, ms) {
+  const t = raw.trim();
+  if (!t) return null;
+  // целое число — unix timestamp (сек или мс)
+  if (/^-?\d+$/.test(t)) {
+    let n = parseInt(t, 10);
+    // Если число похоже на мс (>1e11) — оставляем, иначе считаем сек и умножаем на 1000
+    if (Math.abs(n) > 100000000000) {
+      return new Date(n); // это мс
+    }
+    if (ms) n *= 1000; // явно мс
+    return new Date(n * 1000); // это сек
+  }
+  // ISO / дата-время
+  const d = new Date(t);
+  if (!isNaN(d)) return d;
+  // "YYYY-MM-DD HH:MM:SS" — парсим вручную (локальный)
+  const m = t.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?$/);
+  if (m) {
+    const ms2 = m[7] ? parseInt(m[7].slice(0,3) + '0'.repeat(Math.max(0,3-m[7].length)), 10) : 0;
+    return new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +m[6], ms2);
+  }
+  // "YYYY-MM-DD"
+  const m2 = t.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m2) return new Date(+m2[1], +m2[2]-1, +m2[3]);
+  return null;
+}
+
+let lastText = '';
+
+function convert() {
+  const raw = $('inp').value;
+  const st = $('status');
+  const tz = $('tz').value;
+  if (!raw.trim()) { st.textContent = 'Вставь timestamp или дату'; st.className = 'status bad'; return; }
+  const d = parseInput(raw, $('ms').checked);
+  if (!d || isNaN(d)) { st.textContent = 'Не распознал: «' + raw.trim() + '»'; st.className = 'status bad'; return; }
+
+  const unix = Math.floor(d.getTime() / 1000);
+  const msVal = d.getTime();
+  lastText =
+    'Unix (сек):    ' + unix + '\n' +
+    'Unix (мс):     ' + msVal + '\n' +
+    'ISO 8601:      ' + d.toISOString() + '\n' +
+    'Дата/время:    ' + human(d, tz) + '\n' +
+    'Часовой пояс:  ' + (tz === 'utc' ? 'UTC' : Intl.DateTimeFormat().resolvedOptions().timeZone + ' (локальный)');
+  $('out').textContent = lastText;
+  st.textContent = 'OK';
+  st.className = 'status ok';
+  $('copy').disabled = false;
+}
+
+/* --- кнопки --- */
+$('convert').addEventListener('click', convert);
+$('now').addEventListener('click', () => {
+  $('inp').value = Math.floor(Date.now() / 1000);
+  convert();
+});
+$('copy').addEventListener('click', () => {
+  if (!lastText) return;
+  navigator.clipboard.writeText(lastText).then(() => {
+    const b = $('copy'); const t = b.textContent; b.textContent = 'Скопировано ✓';
+    setTimeout(() => b.textContent = t, 1400);
+  });
+});
+$('clear').addEventListener('click', () => {
+  $('inp').value = ''; $('out').textContent = '…'; $('status').textContent = '';
+  $('status').className = 'status'; $('copy').disabled = true; $('inp').focus();
+});
+$('tz').addEventListener('change', () => { if ($('inp').value.trim()) convert(); });
+$('ms').addEventListener('change', () => { if ($('inp').value.trim()) convert(); });
+$('inp').addEventListener('keydown', e => { if (e.key === 'Enter') convert(); });
+</script>
+</body>
+</html>
