@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Хеш-генератор</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:680px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:120px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:14px; font-family:inherit; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button.mini { background:transparent; border:1px solid #2c313c; color:var(--mut); border-radius:6px; padding:3px 10px; font-size:12px; cursor:pointer; }
+button.mini:hover { color:var(--fg); border-color:var(--acc); }
+button:active { transform:translateY(1px); }
+.opts { display:flex; gap:8px; flex-wrap:wrap; }
+.opt { background:#12141a; border:1px solid #2c313c; border-radius:8px; padding:7px 14px; font-size:13px; color:var(--mut); cursor:pointer; }
+.opt.on { border-color:var(--acc); color:var(--fg); }
+.hash { background:#12141a; border:1px solid #262a33; border-radius:10px; padding:12px; margin-bottom:10px; }
+.hash .l { font-size:12px; color:var(--mut); margin-bottom:6px; display:flex; justify-content:space-between; align-items:center; }
+.hash .v { font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; word-break:break-all; line-height:1.5; color:var(--fg); }
+.empty { color:var(--mut); text-align:center; padding:18px; font-size:14px; }
+.toast { position:fixed; bottom:20px; left:50%; transform:translateX(-50%); background:var(--ok); color:#04241a; padding:8px 18px; border-radius:8px; font-size:13px; opacity:0; transition:opacity .2s; pointer-events:none; }
+.toast.show { opacity:1; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Хеш-генератор</h1>
+  <p class="sub">SHA-1, SHA-256, SHA-384, SHA-512 — Web Crypto, hex или base64</p>
+
+  <div class="card">
+    <textarea id="text" placeholder="Текст для хеширования…"></textarea>
+    <div class="opts" style="margin-top:10px">
+      <div class="opt on" data-algo="SHA-1">SHA-1</div>
+      <div class="opt on" data-algo="SHA-256">SHA-256</div>
+      <div class="opt" data-algo="SHA-384">SHA-384</div>
+      <div class="opt" data-algo="SHA-512">SHA-512</div>
+    </div>
+    <div class="row">
+      <button id="calc">Хешировать</button>
+      <button class="ghost" id="clear">Очистить</button>
+      <button class="mini ghost" id="copyall" style="margin-left:auto">Копировать всё</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div id="out"><div class="empty">Результат появится здесь</div></div>
+  </div>
+</div>
+<div class="toast" id="toast">Скопировано</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const algos = new Set(['SHA-1','SHA-256']);
+
+function bufToHex(buf) { return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2,'0')).join(''); }
+function bufToB64(buf) {
+  let s = ''; const bytes = new Uint8Array(buf);
+  for (let i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+  return btoa(s);
+}
+
+async function hash(data, algo) {
+  const buf = await crypto.subtle.digest(algo, data);
+  return { hex: bufToHex(buf), b64: bufToB64(buf) };
+}
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1200);
+}
+
+function copyText(t) {
+  if (navigator.clipboard) return navigator.clipboard.writeText(t);
+  return new Promise(res => { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); res(); });
+}
+
+async function calc() {
+  const text = $('text').value;
+  const data = new TextEncoder().encode(text);
+  const out = $('out');
+  if (!text.trim() && text.length === 0) { out.innerHTML = '<div class="empty">Введи текст</div>'; return; }
+  const items = [];
+  for (const a of algos) items.push([a, await hash(data, a)]);
+  out.innerHTML = items.map(([a, h]) => `
+    <div class="hash">
+      <div class="l"><span>${a} · hex</span><button class="mini" data-copy="${h.hex}">копир.</button></div>
+      <div class="v">${h.hex}</div>
+      <div class="l" style="margin-top:8px"><span>${a} · base64</span><button class="mini" data-copy="${h.b64}">копир.</button></div>
+      <div class="v">${h.b64}</div>
+    </div>`).join('');
+  out.querySelectorAll('button[data-copy]').forEach(b => b.addEventListener('click', () => copyText(b.dataset.copy).then(() => toast('Скопировано'))));
+}
+
+$('calc').addEventListener('click', calc);
+$('copyall').addEventListener('click', () => {
+  const parts = [...document.querySelectorAll('#out .hash')].map(h => {
+    const name = h.querySelector('.l').textContent.replace(' · hex','');
+    const [hex, b64] = [...h.querySelectorAll('.v')].map(v => v.textContent);
+    return `${name} hex: ${hex}\n${name} base64: ${b64}`;
+  });
+  if (!parts.length) return toast('Нечего копировать');
+  copyText(parts.join('\n')).then(() => toast('Скопировано'));
+});
+$('clear').addEventListener('click', () => { $('text').value = ''; $('out').innerHTML = '<div class="empty">Результат появится здесь</div>'; $('text').focus(); });
+
+document.querySelectorAll('.opt').forEach(o => o.addEventListener('click', () => {
+  const a = o.dataset.algo;
+  if (algos.has(a)) { algos.delete(a); o.classList.remove('on'); }
+  else { algos.add(a); o.classList.add('on'); }
+  if ($('text').value) calc();
+}));
+</script>
+</body>
+</html>
