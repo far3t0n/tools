@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Base Conv — конвертер систем счисления</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:70px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:14px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:380px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre-wrap; word-break:break-all; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+table { width:100%; border-collapse:collapse; margin-top:4px; }
+td, th { padding:8px 10px; border-bottom:1px solid #262a33; font-size:13px; }
+th { color:var(--mut); font-weight:500; text-align:left; }
+td.base { color:var(--acc); font-family:ui-monospace,Menlo,Consolas,monospace; white-space:nowrap; }
+td.val { font-family:ui-monospace,Menlo,Consolas,monospace; word-break:break-all; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Base Conv</h1>
+  <p class="sub">Конвертер систем счисления: 2, 8, 10, 16. Введи число — получишь во всех системах.</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="Введи число (без префиксов 0x/0b/0o)…" spellcheck="false">255</textarea>
+    <div class="row">
+      <label>Система
+        <select id="base">
+          <option value="16">16 (hex)</option>
+          <option value="2">2 (bin)</option>
+          <option value="8">8 (oct)</option>
+          <option value="10" selected>10 (dec)</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <button class="ghost" id="copy" disabled>Копировать (dec)</button>
+      <button class="ghost" id="dl" disabled>Скачать .txt</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin:0">
+      <h3 style="margin:0; font-size:14px; color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <table id="tbl" style="margin-top:10px">
+      <tr><td class="base">bin (2)</td><td class="val" id="v2">—</td></tr>
+      <tr><td class="base">oct (8)</td><td class="val" id="v8">—</td></tr>
+      <tr><td class="base">dec (10)</td><td class="val" id="v10">—</td></tr>
+      <tr><td class="base">hex (16)</td><td class="val" id="v16">—</td></tr>
+    </table>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), out2 = $('v2'), out8 = $('v8'), out10 = $('v10'), out16 = $('v16');
+const status = $('status'), stats = $('stats'), baseSel = $('base');
+let decimal = null; // BigInteger or null
+let hexStr = '';
+
+function parseBigInt(str, base) {
+  // str: digits only (allow leading/trailing spaces, underscore separators)
+  let s = str.trim().replace(/_/g, '');
+  if (s === '') return null;
+  const re = { 2:/^[01]+$/, 8:/^[0-7]+$/, 10:/^[0-9]+$/, 16:/^[0-9a-fA-F]+$/ }[base];
+  if (!re.test(s)) return 'invalid';
+  // convert via string to avoid Number precision loss
+  let n = 0n;
+  for (const ch of s) {
+    const d = BigInt(ch);
+    n = n * BigInt(base) + d;
+  }
+  return n;
+}
+
+function toBase(n, base) {
+  if (n === 0n) return '0';
+  let s = '';
+  let x = n;
+  const digits = '0123456789abcdef';
+  while (x > 0n) {
+    s = digits[Number(x % BigInt(base))] + s;
+    x = x / BigInt(base);
+  }
+  return s;
+}
+
+function render() {
+  const raw = inp.value;
+  const base = parseInt(baseSel.value, 10);
+  if (raw.trim() === '') {
+    out2.textContent = out8.textContent = out10.textContent = out16.textContent = '—';
+    stats.textContent = '';
+    status.textContent = '';
+    status.className = 'status';
+    $('copy').disabled = true;
+    $('dl').disabled = true;
+    decimal = null; hexStr = '';
+    return;
+  }
+  const n = parseBigInt(raw, base);
+  if (n === 'invalid') {
+    out2.textContent = out8.textContent = out10.textContent = out16.textContent = '—';
+    stats.textContent = '';
+    status.textContent = 'некорректные символы для системы ' + base;
+    status.className = 'status bad';
+    decimal = null; hexStr = '';
+    $('copy').disabled = true;
+    $('dl').disabled = true;
+    return;
+  }
+  decimal = n;
+  const b2 = toBase(n, 2), b8 = toBase(n, 8), b10 = toBase(n, 10), b16 = toBase(n, 16);
+  out2.textContent = b2;
+  out8.textContent = b8;
+  out10.textContent = b10;
+  out16.textContent = b16;
+  hexStr = b16;
+  status.textContent = '';
+  status.className = 'status ok';
+  stats.textContent = 'из ' + base + '-ричной: ' + raw.trim().replace(/_/g,'') + ' → dec ' + b10;
+  $('copy').disabled = false;
+  $('dl').disabled = false;
+}
+
+inp.addEventListener('input', render);
+baseSel.addEventListener('change', render);
+
+function downloadText() {
+  const lines = [
+    'bin:  ' + out2.textContent,
+    'oct:  ' + out8.textContent,
+    'dec:  ' + out10.textContent,
+    'hex:  ' + out16.textContent
+  ].join('\n');
+  const blob = new Blob([lines], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'base-conv.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+$('copy').onclick = async () => {
+  if (decimal === null) return;
+  try {
+    await navigator.clipboard.writeText(out10.textContent);
+    status.textContent = 'dec скопирован: ' + out10.textContent;
+    status.className = 'status ok';
+  } catch (e) {
+    status.textContent = 'не удалось скопировать';
+    status.className = 'status bad';
+  }
+};
+
+$('dl').onclick = () => {
+  if (decimal === null) return;
+  downloadText();
+};
+
+$('clear').onclick = () => {
+  inp.value = '';
+  render();
+  inp.focus();
+};
+
+render();
+</script>
+</body>
+</html>
