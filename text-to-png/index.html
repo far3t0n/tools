@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text to PNG — текст в картинку</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:820px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:90px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:14px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select, input[type="number"] { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+input[type="number"] { width:70px; }
+input[type="color"] { width:34px; height:30px; border:none; border-radius:6px; cursor:pointer; padding:0; background:none; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.preview-box { display:flex; justify-content:center; background:#0d0f14; border:1px dashed #2c313c; border-radius:8px; padding:14px; min-height:60px; }
+.preview-box img { max-width:100%; max-height:320px; border-radius:4px; }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Text to PNG</h1>
+  <p class="sub">Текст → PNG-картинка. Введи текст, выбери параметры, скачай PNG.</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="Введи текст…" spellcheck="false">Привет, мир!
+Это текст в картинке.</textarea>
+    <div class="row">
+      <label>Размер шрифта
+        <input type="number" id="fs" value="32" min="10" max="200">
+      </label>
+      <label>Шрифт
+        <select id="font">
+          <option value="system-ui" selected>system-ui</option>
+          <option value="monospace">monospace</option>
+          <option value="Georgia, serif">Georgia (serif)</option>
+          <option value="'Courier New', monospace">Courier New</option>
+          <option value="Arial, sans-serif">Arial</option>
+          <option value="'Times New Roman', serif">Times New Roman</option>
+        </select>
+      </label>
+      <label>Цвет текста
+        <input type="color" id="tcol" value="#ffffff">
+      </label>
+      <label>Фон
+        <input type="color" id="bgcol" value="#1a1d24">
+      </label>
+      <label>Отступ
+        <input type="number" id="pad" value="40" min="0" max="200">
+      </label>
+    </div>
+    <div class="row">
+      <button id="gen">Сгенерировать PNG</button>
+      <button class="ghost" id="dl" disabled>Скачать PNG</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin:0">
+      <h3 style="margin:0; font-size:14px; color:var(--mut)">Превью</h3>
+      <div class="stats" id="stats"></div>
+    </div>
+    <div class="preview-box" id="prevBox">
+      <span style="color:var(--mut); font-size:13px">Нажми «Сгенерировать PNG»</span>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), fs = $('fs'), font = $('font'), tcol = $('tcol'), bgcol = $('bgcol'), pad = $('pad');
+const status = $('status'), stats = $('stats'), prevBox = $('prevBox');
+let dataUrl = null;
+
+function wrapText(ctx, text, maxWidth) {
+  const lines = [];
+  for (const paragraph of text.split('\n')) {
+    if (paragraph.trim() === '') { lines.push(''); continue; }
+    let line = '';
+    for (const word of paragraph.split(/(?<=\s)/)) {
+      const test = line ? line + word : word;
+      if (ctx.measureText(test).width > maxWidth && line) {
+        lines.push(line);
+        line = word;
+      } else {
+        line = test;
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+function generate() {
+  const text = inp.value;
+  if (!text.trim()) {
+    status.textContent = 'текст пуст';
+    status.className = 'status bad';
+    return;
+  }
+  const fsVal = parseInt(fs.value, 10); const fontSize = Math.max(10, Math.min(200, isNaN(fsVal) ? 32 : fsVal));
+  const fontFamily = font.value;
+  const textColor = tcol.value;
+  const bgColor = bgcol.value;
+  const pVal = parseInt(pad.value, 10); const padding = Math.max(0, Math.min(200, isNaN(pVal) ? 40 : pVal));
+
+  const lineH = Math.round(fontSize * 1.35);
+  // measure on offscreen canvas
+  const mCanvas = document.createElement('canvas');
+  mCanvas.width = 1; mCanvas.height = 1;
+  const mCtx = mCanvas.getContext('2d');
+  mCtx.font = fontSize + 'px ' + fontFamily;
+  const maxW = 1200; // max content width
+  const lines = wrapText(mCtx, text, maxW);
+  const textH = lines.length * lineH;
+  const canvasW = Math.min(maxW, Math.max(...lines.map(l => mCtx.measureText(l).width), 100)) + padding * 2;
+  const canvasH = textH + padding * 2;
+
+  const c = document.createElement('canvas');
+  c.width = canvasW;
+  c.height = canvasH;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, canvasW, canvasH);
+  ctx.fillStyle = textColor;
+  ctx.font = fontSize + 'px ' + fontFamily;
+  ctx.textBaseline = 'top';
+  lines.forEach((l, i) => {
+    ctx.fillText(l, padding, padding + i * lineH);
+  });
+
+  dataUrl = c.toDataURL('image/png');
+  prevBox.innerHTML = '<img src="' + dataUrl + '" alt="PNG preview">';
+  stats.textContent = canvasW + ' × ' + canvasH + ' px, ' + lines.length + ' строк';
+  status.textContent = '';
+  status.className = 'status ok';
+  $('dl').disabled = false;
+}
+
+$('gen').onclick = generate;
+
+$('dl').onclick = () => {
+  if (!dataUrl) return;
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = 'text.png';
+  a.click();
+};
+
+$('clear').onclick = () => {
+  inp.value = '';
+  dataUrl = null;
+  prevBox.innerHTML = '<span style="color:var(--mut); font-size:13px">Нажми «Сгенерировать PNG»</span>';
+  stats.textContent = '';
+  status.textContent = '';
+  status.className = 'status';
+  $('dl').disabled = true;
+  inp.focus();
+};
+
+// live preview on input
+inp.addEventListener('input', () => { if (inp.value.trim()) generate(); });
+[fs, font, tcol, bgcol, pad].forEach(el => el.addEventListener('input', () => { if (inp.value.trim()) generate(); }));
+</script>
+</body>
+</html>
