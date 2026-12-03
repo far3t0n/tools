@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Wordlist — список слов</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:120px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select, input[type=checkbox] { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:380px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre-wrap; word-break:break-word; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Wordlist</h1>
+  <p class="sub">Слова из текста → отсортированный список. Дедуп, порядок, регистр, стоп-слова, формат вывода.</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="Вставь текст — слова выцепим, отсортируем, уберём дубли…" spellcheck="false"></textarea>
+    <div class="row">
+      <label>Сортировка
+        <select id="sort">
+          <option value="alpha">А → Я</option>
+          <option value="freq">По частоте</option>
+          <option value="len">По длине</option>
+          <option value="none">Как есть</option>
+        </select>
+      </label>
+      <label>Регистр
+        <select id="case">
+          <option value="lower">в нижнем</option>
+          <option value="keep">как есть</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="stop" checked> стоп-слова</label>
+      <label>Формат
+        <select id="fmt">
+          <option value="nl">по строке</option>
+          <option value="comma">через запятую</option>
+          <option value="space">через пробел</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <button id="go">Сделать список</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="dl" disabled>Скачать .txt</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin:0">
+      <h3 style="margin:0; font-size:14px; color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <pre id="out" style="margin-top:10px">—</pre>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<script>
+const STOP = new Set();
+['и','в','во','по','на','из','за','не','то','что','это','как','он','она','они','а','но','ли','бы','у','к','с','до','для','от','без','если','когда','куда','где','кто','меня','тебя','нас','его','её','их','себя','этот','эта','эти','так','же','тоже','уже','ещё','еще','только','очень','сам','всё','все','мы','вы','я','ты','вот','ну','да','нет','один','одна','одно','одни','два','две','три','четыре','пять','мой','моё','твой','наш','ваш',
+'the','a','an','and','or','but','in','on','at','to','for','of','with','by','is','are','was','were','be','been','being','am','it','its','this','that','these','those','i','you','he','she','we','they','me','him','her','us','them','my','your','his','our','their','as','if','so','not','no','yes','do','does','did','have','has','had','will','would','can','could','should','may','might','just','than','then','there','here','when','where','why','how','what','who','which','from','into','over','under','again','further','once']
+.forEach(w => STOP.add(w.toLowerCase()));
+
+const $ = id => document.getElementById(id);
+const inp = $('inp'), out = $('out'), status = $('status'), stats = $('stats');
+let result = '';
+
+function words(text) {
+  const caseMode = $('case').value;
+  const useStop = $('stop').checked;
+  let toks = text.split(/[\s\.,;:!?(){}\\[\]"'`@#$%^&*+=\/|<>~_\u2013\u2014\u2019\u201C\u201D]+/).filter(t => t && /[\w\u0400-\u04FF]/.test(t));
+  const counts = new Map();
+  for (let t of toks) {
+    let w = caseMode === 'lower' ? t.toLowerCase() : t;
+    if (useStop && caseMode === 'lower' && STOP.has(w)) continue;
+    counts.set(w, (counts.get(w) || 0) + 1);
+  }
+  let arr = [...counts.entries()];
+  const sort = $('sort').value;
+  if (sort === 'alpha') arr.sort((a,b) => a[0].localeCompare(b[0],'ru'));
+  else if (sort === 'freq') arr.sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0],'ru'));
+  else if (sort === 'len') arr.sort((a,b) => b[0].length-a[0].length || a[0].localeCompare(b[0],'ru'));
+  return arr;
+}
+
+function render() {
+  const text = inp.value.trim();
+  if (!text) {
+    out.textContent = '—'; stats.textContent = ''; status.textContent = '';
+    status.className = 'status'; $('copy').disabled = true; $('dl').disabled = true; result='';
+    return;
+  }
+  const arr = words(text);
+  if (!arr.length) {
+    out.textContent = '';
+    status.textContent = 'пусто — слов не нашлось';
+    status.className = 'status bad';
+    stats.textContent = ''; result='';
+    $('copy').disabled = true; $('dl').disabled = true;
+    return;
+  }
+  const fmt = $('fmt').value;
+  const sep = fmt === 'comma' ? ', ' : fmt === 'space' ? ' ' : '\n';
+  result = arr.map(a => a[0]).join(sep);
+  out.textContent = result;
+  status.textContent = '';
+  status.className = 'status ok';
+  stats.textContent = arr.length + ' слов · ' + text.trim().split(/\s+/).length + ' токенов в тексте';
+  $('copy').disabled = false; $('dl').disabled = false;
+}
+
+$('go').onclick = render;
+inp.addEventListener('input', render);
+['sort','case','stop','fmt'].forEach(id => $(id).addEventListener('change', render));
+
+$('copy').onclick = async () => {
+  if (!result) return;
+  try { await navigator.clipboard.writeText(result); status.textContent = 'скопировано'; status.className='status ok'; }
+  catch(e) { status.textContent = 'не удалось скопировать'; status.className='status bad'; }
+};
+$('dl').onclick = () => {
+  if (!result) return;
+  const blob = new Blob([result], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'wordlist.txt'; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+$('clear').onclick = () => { inp.value = ''; render(); inp.focus(); };
+</script>
+</body>
+</html>
