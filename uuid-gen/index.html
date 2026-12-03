@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>UUID v4 генератор</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:640px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+label { font-size:13px; color:var(--mut); }
+input[type=number] { width:80px; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:8px 10px; font-size:14px; }
+select { background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:8px 10px; font-size:14px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+.list { list-style:none; margin:0; padding:0; }
+.list li { display:flex; align-items:center; gap:8px; padding:8px 4px; border-bottom:1px solid #22252d; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; }
+.list li:last-child { border-bottom:none; }
+.list li .txt { flex:1; word-break:break-all; }
+.list li button { padding:5px 10px; font-size:12px; }
+.empty { color:var(--mut); text-align:center; padding:24px; font-size:14px; }
+.ok { color:var(--ok); }
+.actions { display:flex; gap:10px; margin-top:12px; }
+.hint { font-size:11px; color:var(--mut); margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>UUID v4</h1>
+  <p class="sub">Генератор случайных UUID через crypto.randomUUID</p>
+
+  <div class="card">
+    <div class="row">
+      <label>Количество</label>
+      <input type="number" id="count" min="1" max="100" value="5">
+      <label>Формат</label>
+      <select id="format">
+        <option value="uuid">uuid (abc…-def…)</option>
+        <option value="guid">GUID ({…} с фигурными)</option>
+        <option value="upper">UUID (верхний регистр)</option>
+        <option value="bare">bare (без дефисов)</option>
+      </select>
+      <button id="gen">Сгенерировать</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <ul class="list" id="list"></ul>
+    <div class="actions" id="actions" style="display:none">
+      <button id="copyAll">Копировать все</button>
+      <button class="ghost" id="download">Скачать .txt</button>
+      <span class="hint ok" id="copied" style="display:none">Скопировано</span>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let items = [];
+
+function fmt(u, f) {
+  switch (f) {
+    case 'guid': return '{' + u + '}';
+    case 'upper': return u.toUpperCase();
+    case 'bare': return u.replace(/-/g, '');
+    default: return u;
+  }
+}
+
+function render() {
+  const f = $('format').value;
+  const list = $('list');
+  if (!items.length) {
+    list.innerHTML = '<div class="empty">Нажми «Сгенерировать»</div>';
+    $('actions').style.display = 'none';
+    return;
+  }
+  list.innerHTML = items.map((u, i) =>
+    `<li><span class="txt">${fmt(u, f)}</span><button data-i="${i}" class="copyOne">коп</button></li>`
+  ).join('');
+  $('actions').style.display = 'flex';
+}
+
+$('gen').addEventListener('click', () => {
+  let n = parseInt($('count').value, 10);
+  if (isNaN(n) || n < 1) n = 1;
+  if (n > 100) n = 100;
+  $('count').value = n;
+  items = Array.from({length: n}, () => crypto.randomUUID());
+  render();
+});
+
+$('format').addEventListener('change', render);
+
+$('list').addEventListener('click', e => {
+  const btn = e.target.closest('button.copyOne');
+  if (!btn) return;
+  navigator.clipboard.writeText(fmt(items[+btn.dataset.i], $('format').value))
+    .then(() => { btn.textContent = 'ok'; setTimeout(() => btn.textContent = 'коп', 900); });
+});
+
+$('copyAll').addEventListener('click', () => {
+  const f = $('format').value;
+  navigator.clipboard.writeText(items.map(u => fmt(u, f)).join('\n')).then(() => {
+    const c = $('copied'); c.style.display = 'inline'; setTimeout(() => c.style.display = 'none', 1200);
+  });
+});
+
+$('download').addEventListener('click', () => {
+  const f = $('format').value;
+  const blob = new Blob([items.map(u => fmt(u, f)).join('\n') + '\n'], {type: 'text/plain'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'uuids.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+
+render();
+</script>
+</body>
+</html>
