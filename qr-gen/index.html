@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>qr-gen — tools</title>
+    <style>
+        :root { --bg: #000; --green: #00ff41; --green-dim: #008f11; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg); color: var(--green);
+            font-family: 'Courier New', monospace; padding: 16px; font-size: 14px; line-height: 1.5;
+        }
+        a { color: var(--green); }
+        h1 { font-size: 16px; margin-bottom: 12px; }
+        h1 a { text-decoration: none; }
+        textarea {
+            width: 100%; height: 100px; background: #001200; color: var(--green);
+            border: 1px solid var(--green-dim); font-family: inherit; font-size: inherit;
+            padding: 8px; outline: none; margin-bottom: 12px; resize: vertical;
+        }
+        textarea:focus { border-color: var(--green); }
+        .controls { margin-bottom: 12px; }
+        .controls label { margin-right: 16px; cursor: pointer; }
+        .controls input[type=range] { vertical-align: middle; }
+        #result { text-align: center; margin-top: 16px; }
+        #result img { image-rendering: pixelated; border: 8px solid #fff; max-width: 100%; }
+        .actions { margin-top: 12px; text-align: center; }
+        button {
+            background: transparent; color: var(--green); border: 1px solid var(--green);
+            font-family: inherit; font-size: inherit; padding: 6px 16px; cursor: pointer; margin: 0 4px;
+        }
+        button:hover { background: var(--green); color: #000; }
+        .empty { color: var(--green-dim); text-align: center; margin-top: 40px; }
+    </style>
+</head>
+<body>
+    <h1><a href="../">← tools</a> / qr-gen</h1>
+    <textarea id="text" placeholder="Текст или ссылка...">https://</textarea>
+    <div class="controls">
+        <label>Размер: <input type="range" id="size" min="128" max="512" value="256" step="32"> <span id="size-val">256</span></label>
+        <label><input type="checkbox" id="dark"> тёмные модули</label>
+    </div>
+    <div id="result"><div class="empty">Введите текст — QR появится тут</div></div>
+    <div class="actions">
+        <button id="dl">Скачать PNG</button>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script>
+        const textEl = document.getElementById('text');
+        const sizeEl = document.getElementById('size');
+        const sizeVal = document.getElementById('size-val');
+        const darkEl = document.getElementById('dark');
+        const result = document.getElementById('result');
+        const dlBtn = document.getElementById('dl');
+
+        function render() {
+            const text = textEl.value.trim();
+            result.innerHTML = '';
+            if (!text) {
+                result.innerHTML = '<div class="empty">Введите текст — QR появится тут</div>';
+                return;
+            }
+            const dark = darkEl.checked;
+            new QRCode(result, {
+                text: text,
+                width: parseInt(sizeEl.value),
+                height: parseInt(sizeEl.value),
+                colorDark: dark ? '#00ff41' : '#000000',
+                colorLight: dark ? '#000000' : '#ffffff'
+            });
+        }
+
+        textEl.addEventListener('input', render);
+        sizeEl.addEventListener('input', () => { sizeVal.textContent = sizeEl.value; render(); });
+        darkEl.addEventListener('change', render);
+        dlBtn.addEventListener('click', () => {
+            const img = result.querySelector('img');
+            if (!img) return;
+            const a = document.createElement('a');
+            a.href = img.src;
+            a.download = 'qr.png';
+            a.click();
+        });
+
+        render();
+    </script>
+</body>
+</html>
