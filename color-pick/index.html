@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>color-pick — пипетка цвета</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a0a0a;color:#c8f7c5;font-family:ui-monospace,Menlo,Consolas,monospace;min-height:100vh;display:flex;flex-direction:column}
+header{padding:16px 24px;border-bottom:1px solid #1a3a1a;display:flex;align-items:center;gap:12px}
+header h1{font-size:18px;color:#4caf50;font-weight:600}
+header .dot{width:10px;height:10px;border-radius:50%;background:#4caf50;flex-shrink:0}
+main{flex:1;display:flex;flex-direction:column;gap:14px;padding:16px 24px;max-width:1100px;width:100%;margin:0 auto}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+button{background:#1a2a1a;color:#4caf50;border:1px solid #2a4a2a;padding:8px 16px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:14px;transition:background .15s}
+button:hover{background:#2a3a2a}
+button.active{background:#4caf50;color:#0a0a0a;border-color:#4caf50}
+label.file{position:relative;overflow:hidden;display:inline-block}
+input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.stage{position:relative;display:none;cursor:crosshair;line-height:0}
+.stage.on{display:block}
+#img{max-width:100%;max-height:70vh;display:block}
+#zoom{position:absolute;display:none;border:2px solid #4caf50;pointer-events:none;box-shadow:0 0 0 1px #0a0a0a}
+#tip{position:absolute;display:none;background:#111;border:1px solid #2a4a2a;padding:3px 7px;border-radius:4px;font-size:12px;color:#c8f7c5;pointer-events:none;white-space:nowrap;z-index:5}
+.panel{display:flex;gap:14px;flex-wrap:wrap}
+.swatch-wrap{display:flex;align-items:center;gap:14px;background:#111;border:1px solid #1a3a1a;border-radius:6px;padding:10px 14px;min-width:260px}
+#swatch{width:54px;height:54px;border-radius:6px;border:1px solid #2a4a2a;background:#222}
+.values{display:flex;flex-direction:column;gap:4px;flex:1}
+.values .line{display:flex;align-items:center;gap:8px;font-size:14px}
+.values .lbl{width:40px;color:#4caf50;font-size:12px;text-transform:uppercase;letter-spacing:.5px}
+.values .val{flex:1}
+.mini{background:#0d1f0d;border:1px solid #2a4a2a;color:#4caf50;border-radius:4px;padding:2px 8px;cursor:pointer;font-family:inherit;font-size:12px}
+.mini:hover{background:#1a2a1a}
+.picked{display:flex;flex-direction:column;gap:6px}
+.picked .h{font-size:12px;color:#4caf50;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{width:34px;height:34px;border-radius:5px;border:1px solid #2a4a2a;cursor:pointer;position:relative}
+.chip:hover{transform:scale(1.08)}
+.status{font-size:12px;color:#4caf50;padding:2px 0}
+.hint{font-size:12px;color:#4caf50;opacity:.7}
+</style>
+</head>
+<body>
+<header>
+<div class="dot"></div>
+<h1>color-pick</h1>
+<span class="hint">загрузи картинку → кликни по пикселу → забери цвет</span>
+</header>
+<main>
+<div class="row">
+<label class="file">
+<input type="file" id="file" accept="image/*">
+<span>📁 Загрузить картинку</span>
+</label>
+<button id="btnClear">Сбросить</button>
+</div>
+
+<div class="stage" id="stage">
+<img id="img" alt="">
+<div id="zoom"></div>
+<div id="tip"></div>
+</div>
+
+<div class="panel">
+<div class="swatch-wrap">
+<div id="swatch"></div>
+<div class="values">
+<div class="line"><span class="lbl">HEX</span><span class="val" id="hex">—</span><button class="mini" data-c="hex">коп</button></div>
+<div class="line"><span class="lbl">RGB</span><span class="val" id="rgb">—</span><button class="mini" data-c="rgb">коп</button></div>
+<div class="line"><span class="lbl">HSL</span><span class="val" id="hsl">—</span><button class="mini" data-c="hsl">коп</button></div>
+</div>
+</div>
+<div class="picked">
+<div class="h">Выбрано</div>
+<div class="chips" id="chips"></div>
+</div>
+</div>
+
+<div class="status" id="status"></div>
+</main>
+<script>
+const file=document.getElementById('file'),stage=document.getElementById('stage'),
+img=document.getElementById('img'),zoom=document.getElementById('zoom'),
+tip=document.getElementById('tip'),swatch=document.getElementById('swatch'),
+hexEl=document.getElementById('hex'),rgbEl=document.getElementById('rgb'),
+hslEl=document.getElementById('hsl'),chips=document.getElementById('chips'),
+status=document.getElementById('status');
+let picked=[];
+
+function toHex(n){return ('0'+n.toString(16)).slice(-2)}
+function rgbToHsl(r,g,b){
+r/=255;g/=255;b/=255;
+const mx=Math.max(r,g,b),mn=Math.min(r,g,b);let h,s,l=(mx+mn)/2;
+if(mx===mn){h=s=0}
+else{
+const d=mx-mn;
+s=l>0.5?d/(2-mx-mn):d/(mx+mn);
+switch(mx){
+case r:h=(g-b)/d+(g<b?6:0);break;
+case g:h=(b-r)/d+2;break;
+default:h=(r-g)/d+4;
+}
+h/=6;
+}
+return [Math.round(h*360),Math.round(s*100),Math.round(l*100)];
+}
+function setColors(r,g,b){
+const hex='#'+toHex(r)+toHex(g)+toHex(b);
+const hsl=rgbToHsl(r,g,b);
+swatch.style.background=hex;
+hexEl.textContent=hex.toUpperCase();
+rgbEl.textContent='rgb('+r+', '+g+', '+b+')';
+hslEl.textContent='hsl('+hsl[0]+', '+hsl[1]+'%, '+hsl[2]+'%)';
+}
+function pushChip(r,g,b){
+const hex='#'+toHex(r)+toHex(g)+toHex(b).toUpperCase();
+picked.unshift({r,g,b,hex});
+picked=picked.slice(0,24);
+chips.innerHTML='';
+picked.forEach((c,i)=>{
+const d=document.createElement('div');
+d.className='chip';d.style.background=c.hex;d.title=c.hex;
+d.onclick=()=>{setColors(c.r,c.g,c.b);status.textContent='Возврат: '+c.hex;};
+chips.appendChild(d);
+});
+}
+function sample(e){
+const rect=img.getBoundingClientRect();
+const sx=(e.clientX-rect.left)/rect.width;
+const sy=(e.clientY-rect.top)/rect.height;
+const px=Math.round(sx*img.naturalWidth),py=Math.round(sy*img.naturalHeight);
+const ctx=document.createElement('canvas');
+ctx.width=img.naturalWidth;ctx.height=img.naturalHeight;
+const c=ctx.getContext('2d');
+c.drawImage(img,0,0);
+let data;
+try{data=c.getImageData(px,py,1,1).data}catch(err){status.textContent='Ошибка чтения пикселя';return}
+const r=data[0],g=data[1],b=data[2];
+setColors(r,g,b);pushChip(r,g,b);
+// zoom preview
+const z=12;
+zoom.style.display='block';
+zoom.style.width=(z*rect.width/img.naturalWidth)+'px';
+zoom.style.height=(z*rect.height/img.naturalHeight)+'px';
+zoom.style.left=((px-(z/1))*(rect.width/img.naturalWidth))+'px';
+zoom.style.top=((py-(z/1))*(rect.height/img.naturalHeight))+'px';
+tip.style.display='block';
+tip.textContent='#'+toHex(r)+toHex(g)+toHex(b).toUpperCase();
+tip.style.left=(e.clientX-rect.left+14)+'px';
+tip.style.top=(e.clientY-rect.top+14)+'px';
+}
+stage.addEventListener('click',sample);
+file.addEventListener('change',()=>{
+const f=file.files[0];
+if(!f)return;
+const url=URL.createObjectURL(f);
+img.onload=()=>{stage.classList.add('on');status.textContent='Готово: '+img.naturalWidth+'×'+img.naturalHeight+' — кликай по картинке';};
+img.src=url;
+});
+document.getElementById('btnClear').onclick=()=>{
+file.value='';img.removeAttribute('src');stage.classList.remove('on');
+swatch.style.background='#222';hexEl.textContent=rgbEl.textContent=hslEl.textContent='—';
+chips.innerHTML='';picked=[];status.textContent='';
+};
+document.querySelectorAll('.mini').forEach(b=>b.onclick=()=>{
+const el={hex:hexEl,rgb:rgbEl,hsl:hslEl}[b.dataset.c];
+if(el.textContent==='—')return;
+navigator.clipboard.writeText(el.textContent).then(()=>{
+const t=b.textContent;b.textContent='✓';setTimeout(()=>b.textContent=t,900);
+});
+});
+</script>
+</body>
+</html>
