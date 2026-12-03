@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Counter — счётчик символов и слов</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; --warn:#e0b355; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:140px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:14px; font-family:inherit; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:10px; }
+.stat { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:10px 12px; }
+.stat .v { font-size:20px; font-weight:600; color:#fff; font-variant-numeric:tabular-nums; }
+.stat .l { font-size:11px; color:var(--mut); margin-top:2px; }
+.limit { margin-top:14px; }
+.limit h3 { font-size:13px; color:var(--mut); margin:0 0 8px; }
+.bar { background:#12141a; border:1px solid #262a33; border-radius:8px; height:22px; position:relative; overflow:hidden; margin-bottom:8px; }
+.bar .fill { height:100%; background:var(--acc); width:0%; transition:width .15s ease; }
+.bar .fill.over { background:var(--bad); }
+.bar .fill.warn { background:var(--warn); }
+.limit .lab { display:flex; justify-content:space-between; font-size:12px; color:var(--fg); margin-bottom:4px; }
+.limit .lab .cnt { font-variant-numeric:tabular-nums; color:var(--mut); }
+.limit .lab .cnt.over { color:var(--bad); font-weight:600; }
+.limit .lab .cnt.warn { color:var(--warn); }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Text Counter</h1>
+  <p class="sub">Символы, слова, знаки, строки — в реальном времени. Лимиты Twitter/Telegram/SEO. Обновляется на каждый ввод.</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="Вставьте текст…"></textarea>
+    <div class="row" style="margin-top:12px">
+      <label>Лимиты
+        <select id="preset">
+          <option value="twitter">Twitter (280)</option>
+          <option value="tg">Telegram (4096)</option>
+          <option value="seo">SEO title (60) / desc (160)</option>
+          <option value="custom">Свой лимит</option>
+        </select>
+      </label>
+      <label id="customBox" style="display:none">
+        <input type="number" id="customLimit" min="1" value="280" style="background:#12141a;border:1px solid #2c313c;color:var(--fg);border-radius:8px;padding:7px 10px;font-size:13px;font-family:inherit;width:90px">
+        симв.
+      </label>
+      <button class="ghost" id="copy">Копировать</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="grid">
+      <div class="stat"><div class="v" id="s-chars">0</div><div class="l">символов</div></div>
+      <div class="stat"><div class="v" id="s-chars-nl">0</div><div class="l">без переносов</div></div>
+      <div class="stat"><div class="v" id="s-words">0</div><div class="l">слов</div></div>
+      <div class="stat"><div class="v" id="s-sents">0</div><div class="l">предложений</div></div>
+      <div class="stat"><div class="v" id="s-lines">0</div><div class="l">строк</div></div>
+      <div class="stat"><div class="v" id="s-para">0</div><div class="l">абзацев</div></div>
+    </div>
+
+    <div class="limit">
+      <h3 id="limitTitle">Лимит</h3>
+      <div class="lab"><span>Символы</span><span class="cnt" id="c-chars">0 / 280</span></div>
+      <div class="bar"><div class="fill" id="b-chars"></div></div>
+      <div id="extra" style="display:none">
+        <div class="lab"><span>Слова (SEO)</span><span class="cnt" id="c-words">0 / 160</span></div>
+        <div class="bar"><div class="fill" id="b-words"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="status" id="status"></div>
+</div>
+
+<script>
+const inp = document.getElementById('inp');
+const preset = document.getElementById('preset');
+const customBox = document.getElementById('customBox');
+const customLimit = document.getElementById('customLimit');
+const status = document.getElementById('status');
+
+function counts(t) {
+  const chars = [...t].length;
+  const charsNoNl = [...t.replace(/\r/g,'')].length;
+  const words = t.trim() ? t.trim().split(/\s+/).length : 0;
+  const sents = (t.match(/[.!?…]+(?=\s|$)/g) || []).length || (t.trim() ? 1 : 0);
+  const lines = t ? t.split('\n').length : 0;
+  const para = t.trim() ? t.split(/\n\s*\n/).filter(p => p.trim()).length : 0;
+  return { chars, charsNoNl, words, sents, lines, para };
+}
+
+function limitFor(p) {
+  if (p === 'twitter') return { label:'Twitter (280)', chars:280, words:0 };
+  if (p === 'tg') return { label:'Telegram (4096)', chars:4096, words:0 };
+  if (p === 'seo') return { label:'SEO: title 60 / desc 160 слов', chars:160, words:160 };
+  const n = parseInt(customLimit.value, 10) || 1;
+  return { label:'Свой лимит (' + n + ')', chars:n, words:0 };
+}
+
+function setBar(bar, fill, cur, max) {
+  const pct = max > 0 ? Math.min(100, (cur / max) * 100) : 0;
+  fill.style.width = pct + '%';
+  fill.classList.remove('over','warn');
+  const cnt = bar.querySelector ? bar : null;
+  return pct;
+}
+
+function render() {
+  const t = inp.value;
+  const c = counts(t);
+  document.getElementById('s-chars').textContent = c.chars;
+  document.getElementById('s-chars-nl').textContent = c.charsNoNl;
+  document.getElementById('s-words').textContent = c.words;
+  document.getElementById('s-sents').textContent = c.sents;
+  document.getElementById('s-lines').textContent = c.lines;
+  document.getElementById('s-para').textContent = c.para;
+
+  const L = limitFor(preset.value);
+  document.getElementById('limitTitle').textContent = L.label;
+  customBox.style.display = preset.value === 'custom' ? '' : 'none';
+  document.getElementById('extra').style.display = L.words > 0 ? '' : 'none';
+
+  const cChars = document.getElementById('c-chars');
+  cChars.textContent = c.chars + ' / ' + L.chars;
+  const bChars = document.getElementById('b-chars');
+  bChars.style.width = Math.min(100, (c.chars / L.chars) * 100) + '%';
+  cChars.classList.remove('over','warn');
+  bChars.classList.remove('over','warn');
+  if (c.chars > L.chars) { cChars.classList.add('over'); bChars.classList.add('over'); }
+  else if (c.chars > L.chars * 0.9) { cChars.classList.add('warn'); bChars.classList.add('warn'); }
+
+  if (L.words > 0) {
+    const cW = document.getElementById('c-words');
+    cW.textContent = c.words + ' / ' + L.words;
+    const bW = document.getElementById('b-words');
+    bW.style.width = Math.min(100, (c.words / L.words) * 100) + '%';
+    cW.classList.remove('over','warn'); bW.classList.remove('over','warn');
+    if (c.words > L.words) { cW.classList.add('over'); bW.classList.add('over'); }
+    else if (c.words > L.words * 0.9) { cW.classList.add('warn'); bW.classList.add('warn'); }
+  }
+}
+
+inp.addEventListener('input', render);
+preset.addEventListener('change', render);
+customLimit.addEventListener('input', render);
+
+document.getElementById('clear').onclick = () => { inp.value = ''; render(); inp.focus(); };
+document.getElementById('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(inp.value); status.textContent = 'Скопировано в буфер'; status.className = 'status ok'; }
+  catch(e) { status.textContent = 'Не удалось скопировать'; status.className = 'status bad'; }
+  setTimeout(() => { status.textContent = ''; status.className = 'status'; }, 1500);
+};
+
+render();
+</script>
+</body>
+</html>
