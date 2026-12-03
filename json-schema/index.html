@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JSON Schema Generator</title>
+    <style>
+        :root {
+            --bg: #0a0a0a;
+            --fg: #00ff41;
+            --fg-dim: #008f11;
+            --panel: #111;
+            --border: #003b11;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            color: var(--fg);
+            font-family: 'Courier New', monospace;
+            padding: 16px;
+            min-height: 100vh;
+        }
+        h1 {
+            font-size: 18px;
+            margin-bottom: 4px;
+        }
+        .subtitle {
+            color: var(--fg-dim);
+            font-size: 12px;
+            margin-bottom: 16px;
+        }
+        .back {
+            color: var(--fg);
+            text-decoration: none;
+            font-size: 12px;
+            display: inline-block;
+            margin-bottom: 12px;
+        }
+        .back:hover { text-shadow: 0 0 8px var(--fg); }
+        .container {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+        }
+        @media (max-width: 700px) {
+            .container { grid-template-columns: 1fr; }
+        }
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 12px;
+        }
+        .panel-label {
+            font-size: 11px;
+            color: var(--fg-dim);
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        textarea {
+            width: 100%;
+            height: 300px;
+            background: var(--bg);
+            color: var(--fg);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 13px;
+            padding: 10px;
+            resize: vertical;
+            outline: none;
+        }
+        textarea:focus { border-color: var(--fg-dim); }
+        .btn-row {
+            display: flex;
+            gap: 8px;
+            margin-top: 10px;
+            flex-wrap: wrap;
+        }
+        button {
+            background: transparent;
+            color: var(--fg);
+            border: 1px solid var(--fg-dim);
+            border-radius: 4px;
+            padding: 6px 14px;
+            font-family: inherit;
+            font-size: 13px;
+            cursor: pointer;
+        }
+        button:hover {
+            background: var(--fg-dim);
+            color: #000;
+        }
+        button.primary {
+            border-color: var(--fg);
+        }
+        .output-area {
+            background: var(--bg);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 10px;
+            min-height: 300px;
+            font-size: 13px;
+            white-space: pre;
+            overflow: auto;
+            max-height: 500px;
+        }
+        .error {
+            color: #ff4444;
+            font-size: 12px;
+            margin-top: 8px;
+        }
+        .stats {
+            font-size: 11px;
+            color: var(--fg-dim);
+            margin-top: 8px;
+        }
+    </style>
+</head>
+<body>
+    <a class="back" href="../">&larr; back to tools</a>
+    <h1>JSON Schema Generator</h1>
+    <div class="subtitle">Вставьте JSON → получите JSON Schema (тип каждого поля)</div>
+    <div class="container">
+        <div class="panel">
+            <div class="panel-label">Input JSON</div>
+            <textarea id="input" placeholder='{"name": "John", "age": 30, "tags": ["a", "b"]}'>{
+  "name": "John",
+  "age": 30,
+  "tags": ["a", "b"],
+  "address": {
+    "city": "Moscow",
+    "zip": "101000"
+  },
+  "score": 95.5,
+  "active": true
+}</textarea>
+            <div class="btn-row">
+                <button class="primary" onclick="generate()">Generate Schema</button>
+                <button onclick="loadExample()">Example</button>
+                <button onclick="clearAll()">Clear</button>
+            </div>
+            <div class="error" id="error"></div>
+        </div>
+        <div class="panel">
+            <div class="panel-label">Output Schema</div>
+            <div class="output-area" id="output">—</div>
+            <div class="btn-row">
+                <button onclick="copyOutput()">Copy</button>
+                <button onclick="downloadOutput()">Download</button>
+            </div>
+            <div class="stats" id="stats"></div>
+        </div>
+    </div>
+    <script>
+        function inferType(val) {
+            if (val === null) return { type: 'null' };
+            if (Array.isArray(val)) {
+                const itemSchemas = val.map(v => inferType(v));
+                // merge item types
+                const types = new Set(itemSchemas.map(s => s.type).filter(t => t !== 'null'));
+                let itemType = { type: 'string' };
+                if (types.size === 1) {
+                    const t = [...types][0];
+                    if (t === 'object') {
+                        // merge all object items
+                        const merged = {};
+                        let required = [];
+                        itemSchemas.forEach(s => {
+                            if (s.properties) {
+                                Object.keys(s.properties).forEach(k => {
+                                    if (!merged[k]) merged[k] = s.properties[k];
+                                });
+                            }
+                        });
+                        itemType = { type: 'object', properties: merged };
+                    } else {
+                        itemType = { type: t };
+                    }
+                } else {
+                    itemType = { type: 'string' };
+                }
+                return { type: 'array', items: itemType };
+            }
+            if (typeof val === 'object') {
+                const props = {};
+                const required = [];
+                Object.keys(val).forEach(k => {
+                    props[k] = inferType(val[k]);
+                    required.push(k);
+                });
+                return { type: 'object', properties: props, required: required };
+            }
+            const t = typeof val;
+            if (t === 'number') {
+                return Number.isInteger(val) ? { type: 'integer' } : { type: 'number' };
+            }
+            return { type: t };
+        }
+
+        function generate() {
+            const err = document.getElementById('error');
+            const out = document.getElementById('output');
+            const stats = document.getElementById('stats');
+            err.textContent = '';
+            try {
+                const data = JSON.parse(document.getElementById('input').value);
+                const schema = inferType(data);
+                const json = JSON.stringify(schema, null, 2);
+                out.textContent = json;
+                // count fields
+                let count = 0;
+                (function walk(o) {
+                    if (o && typeof o === 'object') {
+                        if (o.properties) {
+                            Object.keys(o.properties).forEach(k => {
+                                count++;
+                                walk(o.properties[k]);
+                            });
+                        }
+                        if (o.items) walk(o.items);
+                    }
+                })(schema);
+                stats.textContent = count + ' fields detected';
+            } catch (e) {
+                err.textContent = 'Invalid JSON: ' + e.message;
+                out.textContent = '—';
+                stats.textContent = '';
+            }
+        }
+
+        function loadExample() {
+            document.getElementById('input').value = JSON.stringify({
+                name: "John",
+                age: 30,
+                tags: ["a", "b"],
+                address: { city: "Moscow", zip: "101000" },
+                scores: [95, 87, 92],
+                active: true,
+                meta: null
+            }, null, 2);
+            generate();
+        }
+
+        function clearAll() {
+            document.getElementById('input').value = '';
+            document.getElementById('output').textContent = '—';
+            document.getElementById('error').textContent = '';
+            document.getElementById('stats').textContent = '';
+        }
+
+        function copyOutput() {
+            const text = document.getElementById('output').textContent;
+            if (text === '—') return;
+            navigator.clipboard.writeText(text).then(() => {
+                const btn = document.querySelector('.btn-row button:nth-child(1)');
+                const old = btn.textContent;
+                btn.textContent = 'Copied!';
+                setTimeout(() => btn.textContent = old, 1200);
+            });
+        }
+
+        function downloadOutput() {
+            const text = document.getElementById('output').textContent;
+            if (text === '—') return;
+            const blob = new Blob([text], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'schema.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        // auto-generate on load
+        generate();
+    </script>
+</body>
+</html>
