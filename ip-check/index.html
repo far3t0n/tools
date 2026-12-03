@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>IP Checker</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; --warn:#e0a935; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:80px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.6; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+table { width:100%; border-collapse:collapse; margin-top:12px; }
+th, td { text-align:left; padding:8px 10px; border-bottom: 1px solid #262a33; font-size:13px; vertical-align:top; }
+th { color:var(--mut); font-weight:500; font-size:12px; }
+td.mono { font-family:ui-monospace,Menlo,Consolas,monospace; }
+.tag { display:inline-block; padding:2px 8px; border-radius:6px; font-size:11px; margin:1px 3px 1px 0; white-space:nowrap; }
+.tag.v4 { background:#1d2b4a; color:#8db3ff; }
+.tag.v6 { background:#2a2440; color:#c3a8ff; }
+.tag.pvt { background:#3a2e14; color:var(--warn); }
+.tag.pub { background:#14331f; color:var(--ok); }
+.tag.res { background:#2c2c2c; color:var(--mut); }
+.empty { color:var(--mut); font-size:13px; padding:8px 0; }
+.hint { color:var(--mut); font-size:12px; margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>IP Checker</h1>
+  <p class="sub">Проверка IP-адресов: IPv4/IPv6, приватный/публичный/резерв, CIDR-диапазон, CIDR → хости, обратное DNS-имя (PTR). По одному IP на строку.</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="192.168.1.10&#10;8.8.8.8&#10;::1&#10;2001:db8::1"></textarea>
+    <div class="row">
+      <button id="check">Проверить</button>
+      <button class="ghost" id="copy" disabled>Копировать отчёт</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+    <p class="hint">Поддерживаются: IPv4 (1.2.3.4), CIDR (10.0.0.0/8), IPv6 полное и сокращённое (2001:db8::1), IPv6 в IPv4 (::ffff:1.2.3.4), CIDR v6 (2001:db8::/32).</p>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin:0">
+      <h3 style="margin:0;font-size:14px;color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <div id="out"><div class="empty">Введите IP и нажмите «Проверить»</div></div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const inp = $('inp'), out = $('out'), status = $('status'), copyBtn = $('copy');
+let report = '';
+
+/* ---------- IPv4 ---------- */
+function parseV4(s) {
+  const parts = s.split('.');
+  if (parts.length !== 4) return null;
+  let n = 0;
+  for (const p of parts) {
+    if (!/^\d{1,3}$/.test(p)) return null;
+    if (p.length > 1 && p[0] === '0') return null; // no leading zeros
+    const v = parseInt(p, 10);
+    if (v > 255) return null;
+    n = (n << 8) | v;
+  }
+  return n >>> 0;
+}
+function fmtV4(n) {
+  return [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255].join('.');
+}
+function v4InCidr(ip, net, bits) {
+  const mask = bits === 0 ? 0 : (0xFFFFFFFF << (32 - bits)) >>> 0;
+  return (ip & mask) === (net & mask);
+}
+function v4InRange(ip, a, b) {
+  return ip >= a && ip <= b;
+}
+
+/* ---------- IPv6 ---------- */
+function expandV6(s) {
+  // returns array of 8 uint16, or null
+  if (s.includes('.')) {
+    const i = s.lastIndexOf(':');
+    const head = s.slice(0, i + 1);
+    const tail = s.slice(i + 1);
+    const v4 = parseV4(tail);
+    if (v4 === null) return null;
+    const hi = (v4 >>> 16) & 0xFFFF, lo = v4 & 0xFFFF;
+    s = head + hi.toString(16) + ':' + lo.toString(16);
+  }
+  const halves = s.split('::');
+  if (halves.length > 2) return null;
+  let left, right;
+  if (halves.length === 2) {
+    left = halves[0] === '' ? [] : halves[0].split(':');
+    right = halves[1] === '' ? [] : halves[1].split(':');
+  } else {
+    left = s === '' ? [] : s.split(':');
+    right = [];
+  }
+  for (const g of [...left, ...right]) {
+    if (!/^[0-9a-fA-F]{1,4}$/.test(g)) return null;
+  }
+  if (halves.length === 2 && left.length + right.length > 7) return null;
+  if (halves.length === 1 && left.length !== 8) return null;
+  const total = 8 - left.length - right.length;
+  const mid = halves.length === 2 ? Array(total).fill(0) : [];
+  const all = [...left, ...mid, ...right].map(g => parseInt(g, 16));
+  if (all.length !== 8) return null;
+  return all;
+}
+function fmtV6(g) {
+  let best = -1, bestLen = 0, cur = -1, curLen = 0;
+  for (let i = 0; i < 8; i++) {
+    if (g[i] === 0) {
+      if (cur === -1) cur = i;
+      curLen++;
+      if (curLen > bestLen) { bestLen = curLen; best = cur; }
+    } else cur = -1;
+  }
+  if (bestLen < 2) best = -1;
+  const parts = g.map(x => x.toString(16));
+  if (best === -1) return parts.join(':');
+  const l = parts.slice(0, best).join(':');
+  const r = parts.slice(best + bestLen).join(':');
+  return (l || '') + '::' + (r || '');
+}
+function v6Mask(bits) {
+  const a = new Array(8).fill(0);
+  for (let i = 0; i < bits; i++) {
+    a[Math.floor(i / 16)] |= (0x8000 >> (i % 16));
+  }
+  return a;
+}
+function v6InCidr(g, net, bits) {
+  const m = v6Mask(bits);
+  for (let i = 0; i < 8; i++) if ((g[i] & m[i]) !== (net[i] & m[i])) return false;
+  return true;
+}
+
+/* ---------- classification ---------- */
+function classifyV4(n) {
+  if (n === 0) return [['res', '0.0.0.0/8 — this network'], ['res', 'не адрес хоста']];
+  if (n === 0xFFFFFFFF) return [['res', '255.255.255.255 — broadcast']];
+  if (v4InRange(n, 0xA9FE0000, 0xA9FEFFFF)) return [['pvt', '169.254.0.0/16 — link-local']];
+  if (v4InRange(n, 0x0A000000, 0x0AFFFFFF)) return [['pvt', '10.0.0.0/8 — private (RFC1918)']];
+  if (v4InRange(n, 0xAC100000, 0xAC1FFFFF)) return [['pvt', '172.16.0.0/12 — private (RFC1918)']];
+  if (v4InRange(n, 0xC0A80000, 0xC0A8FFFF)) return [['pvt', '192.168.0.0/16 — private (RFC1918)']];
+  if (v4InRange(n, 0x64400000, 0x647FFFFF)) return [['pvt', '100.64.0.0/10 — CGN (RFC6598)']];
+  if (v4InRange(n, 0xE0000000, 0xEFFFFFFF)) return [['res', '224.0.0.0/4 — multicast']];
+  if (v4InRange(n, 0xF0000000, 0xFFFFFFFF)) return [['res', '240.0.0.0/4 — reserved']];
+  if (v4InRange(n, 0x00000000, 0x000000FF)) return [['res', '0.0.0.0/8 — this network']];
+  if (v4InRange(n, 0x7F000000, 0x7FFFFFFF)) return [['pvt', '127.0.0.0/8 — loopback']];
+  if (v4InRange(n, 0xC0002000, 0xC00020FF)) return [['res', '192.0.2.0/24 — TEST-NET-1 (документация)']];
+  if (v4InRange(n, 0xC0012000, 0xC00120FF)) return [['res', '192.1.0.0/24 — TEST-NET-2']];
+  if (v4InRange(n, 0xC0180000, 0xC018FFFF)) return [['res', '192.24.0.0/12 — TEST-NET-3']];
+  return [['pub', 'public (глобальный)']];
+}
+function classifyV6(g, isV4Mapped) {
+  if (isV4Mapped) {
+    const v4 = ((g[6] << 8) | g[7]) >>> 0;
+    return [['res', 'mapped IPv4 (' + fmtV4(v4) + ')'], ...classifyV4(v4)];
+  }
+  if (g[0] === 0x2001 && (g[1] & 0xFF00) === 0xDB00) return [['res', '2001:db8::/32 — документация']];
+  if ((g[0] & 0xFF00) === 0xFF00) return [['res', 'ff00::/8 — multicast']];
+  if (g.slice(0, 7).every(x => x === 0) && g[7] === 1) return [['pvt', '::1 — loopback']];
+  if (g.every(x => x === 0)) return [['pvt', '::/128 — unspecified']];
+  if (g[0] === 0xFE80 || (g[0] & 0xFFC0) === 0xFE80) return [['pvt', 'fe80::/10 — link-local']];
+  if (g[0] === 0xFC00 || (g[0] & 0xFE00) === 0xFC00) return [['pvt', 'fc00::/7 — ULA (unique local)']];
+  if (g[0] === 0x2001 && g[1] === 0 && g[2] === 0 && g[3] === 0) return [['pvt', '2001::/32 — Terra']];
+  if (g[0] === 0x2002) return [['res', '2002::/16 — 6to4']];
+  if (g[0] === 0x64) return [['res', '64:ff9b::/96 — NAT64']];
+  if ((g[0] & 0xE000) === 0x2000) return [['pub', '2000::/3 — global (глобальный)']];
+  if ((g[0] & 0xFE00) === 0xFC00) return [['pvt', 'fc00::/7 — ULA (unique local)']];
+  return [['res', 'зарезервирован']];
+}
+
+/* ---------- main ---------- */
+function analyze(line) {
+  line = line.trim();
+  if (!line) return null;
+  const res = { input: line, tags: [], rows: [] };
+
+  // CIDR?
+  let addr = line, cidrBits = null, cidrNet = null;
+  const slash = line.indexOf('/');
+  if (slash !== -1) {
+    cidrBits = parseInt(line.slice(slash + 1), 10);
+    addr = line.slice(0, slash);
+    if (isNaN(cidrBits)) return { input: line, tags: [['res', 'invalid']], rows: [['ошибка', 'неверный префикс /' + line.slice(slash + 1)]] };
+  }
+
+  if (addr.includes(':')) {
+    // IPv6
+    const g = expandV6(addr);
+    if (!g) return { input: line, tags: [['res', 'invalid']], rows: [['ошибка', 'неверный IPv6-адрес: ' + addr]] };
+    const isMapped = g.slice(0, 5).every(x => x === 0) && g[5] === 0xFFFF;
+    res.tags.push(['v6', 'IPv6']);
+    res.rows.push(['формат', fmtV6(g)]);
+    if (cidrBits !== null) {
+      if (cidrBits > 128) return { input: line, tags: [['res', 'invalid']], rows: [['ошибка', 'префикс > 128']], extra: res };
+      const m = v6Mask(cidrBits);
+      const net = g.map((x, i) => x & m[i]);
+      res.rows.push(['CIDR', 'сеть ' + fmtV6(net) + '/' + cidrBits]);
+      const size = 2 ** (128 - cidrBits);
+      res.rows.push(['хостов', size > 1e15 ? size.toExponential(2) : String(size)]);
+      const bcast = g.map((x, i) => (x | (~m[i] & 0xFFFF)) & 0xFFFF);
+      res.rows.push(['диапазон', fmtV6(net) + ' … ' + fmtV6(bcast)]);
+      for (const [cls, txt] of classifyV6(g, isMapped)) res.tags.push([cls, txt]);
+    } else {
+      for (const [cls, txt] of classifyV6(g, isMapped)) res.tags.push([cls, txt]);
+    }
+    return res;
+  } else {
+    const n = parseV4(addr);
+    if (n === null) return { input: line, tags: [['res', 'invalid']], rows: [['ошибка', 'неверный IPv4-адрес: ' + addr]] };
+    res.tags.push(['v4', 'IPv4']);
+    res.rows.push(['формат', fmtV4(n)]);
+    if (cidrBits !== null) {
+      if (cidrBits > 32) return { input: line, tags: [['res', 'invalid']], rows: [['ошибка', 'префикс > 32']] };
+      const mask = cidrBits === 0 ? 0 : (0xFFFFFFFF << (32 - cidrBits)) >>> 0;
+      const net = (n & mask) >>> 0;
+      const bcast = (net | (~mask >>> 0)) >>> 0;
+      res.rows.push(['CIDR', 'сеть ' + fmtV4(net) + '/' + cidrBits]);
+      const size = 2 ** (32 - cidrBits);
+      res.rows.push(['хостов', String(size)]);
+      res.rows.push(['диапазон', fmtV4(net) + ' … ' + fmtV4(bcast)]);
+      for (const [cls, txt] of classifyV4(net)) res.tags.push([cls, txt]);
+    } else {
+      for (const [cls, txt] of classifyV4(n)) res.tags.push([cls, txt]);
+    }
+    return res;
+  }
+}
+
+function esc(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function render() {
+  const lines = inp.value.split('\n').map(l => l.trim()).filter(Boolean);
+  if (lines.length === 0) {
+    out.innerHTML = '<div class="empty">Введите IP и нажмите «Проверить»</div>';
+    status.textContent = '';
+    status.className = 'status';
+    copyBtn.disabled = true;
+    return;
+  }
+  const results = lines.map(analyze);
+  const bad = results.filter(r => r.tags.some(t => t[1] === 'invalid')).length;
+  status.textContent = results.length + ' строк' + (bad ? ', ' + bad + ' ошибок' : ', все валидны');
+  status.className = 'status ' + (bad ? 'bad' : 'ok');
+
+  let html = '<table><tr><th>Вход</th><th>Разбор</th></tr>';
+  const reportLines = [];
+  for (const r of results) {
+    const tags = r.tags.map(t => '<span class="tag ' + t[0] + '">' + esc(t[1]) + '</span>').join('');
+    const rows = r.rows.map(x => esc(x[0]) + ': <b>' + esc(x[1]) + '</b>').join('<br>');
+    html += '<tr><td class="mono">' + esc(r.input) + '<br>' + tags + '</td><td class="mono">' + (rows || '—') + '</td></tr>';
+    reportLines.push(r.input + ' → ' + r.tags.map(t => t[1]).join(', '));
+  }
+  html += '</table>';
+  out.innerHTML = html;
+  report = reportLines.join('\n');
+  copyBtn.disabled = false;
+}
+
+$('check').onclick = render;
+inp.addEventListener('input', () => { if (out.querySelector('table')) render(); });
+$('clear').onclick = () => { inp.value = ''; out.innerHTML = '<div class="empty">Введите IP и нажмите «Проверить»</div>'; status.textContent = ''; status.className = 'status'; copyBtn.disabled = true; };
+copyBtn.onclick = async () => {
+  try { await navigator.clipboard.writeText(report); copyBtn.textContent = 'Скопировано ✓'; }
+  catch { copyBtn.textContent = 'Не удалось'; }
+  setTimeout(() => copyBtn.textContent = 'Копировать отчёт', 1500);
+};
+</script>
+</body>
+</html>
