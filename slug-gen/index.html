@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>slug-gen — slug из текста</title>
+    <style>
+        :root {
+            --bg: #000;
+            --green: #00ff41;
+            --green-dim: #008f11;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            color: var(--green);
+            font-family: 'Courier New', monospace;
+            padding: 24px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .header { font-weight: bold; margin-bottom: 16px; font-size: 16px; }
+        .back { color: var(--green-dim); text-decoration: none; font-size: 12px; }
+        .back:hover { color: var(--green); }
+        .row { display: flex; gap: 8px; margin-bottom: 12px; }
+        textarea {
+            flex: 1; background: #0a0a0a; border: 1px solid var(--green-dim);
+            color: var(--green); font-family: inherit; font-size: 14px;
+            padding: 12px; min-height: 120px; resize: vertical; outline: none;
+        }
+        textarea:focus { border-color: var(--green); }
+        .options { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; }
+        .options label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+        .options input[type=checkbox] { accent-color: var(--green); }
+        .result-box {
+            background: #0a0a0a; border: 1px solid var(--green-dim);
+            padding: 12px; margin-bottom: 12px; word-break: break-all;
+            min-height: 48px; display: flex; align-items: center;
+        }
+        .result-text { flex: 1; font-size: 16px; font-weight: bold; }
+        .result-text.empty { color: var(--green-dim); font-weight: normal; font-size: 13px; }
+        .btns { display: flex; gap: 8px; }
+        button {
+            background: transparent; border: 1px solid var(--green);
+            color: var(--green); font-family: inherit; font-size: 13px;
+            padding: 8px 16px; cursor: pointer;
+        }
+        button:hover { background: var(--green); color: var(--bg); }
+        .copy-flash { color: #fff !important; }
+        .stats { color: var(--green-dim); font-size: 12px; margin-top: 8px; }
+    </style>
+</head>
+<body>
+    <a href="../" class="back">← tools</a>
+    <div class="header">SLUG-GEN</div>
+
+    <div class="row">
+        <textarea id="input" placeholder="Введите текст…&#10;Пример: Привет мир, это тест! Hello 2026"></textarea>
+    </div>
+
+    <div class="options">
+        <label><input type="checkbox" id="opt-dash" checked> дефис между словами</label>
+        <label><input type="checkbox" id="opt-lower" checked> нижний регистр</label>
+        <label><input type="checkbox" id="opt-digits" checked> цифры</label>
+    </div>
+
+    <div class="result-box">
+        <span class="result-text empty" id="result">—</span>
+    </div>
+
+    <div class="btns">
+        <button id="btn-copy">Копировать</button>
+        <button id="btn-clear">Очистить</button>
+    </div>
+    <div class="stats" id="stats"></div>
+
+    <script>
+    const TRANSLIT = {
+        'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'e','ж':'zh',
+        'з':'z','и':'i','й':'y','к':'k','л':'l','м':'m','н':'n','о':'o',
+        'п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'h','ц':'ts',
+        'ч':'ch','ш':'sh','щ':'shch','ъ':'','ы':'y','ь':'','э':'e',
+        'ю':'yu','я':'ya'
+    };
+    const TRANSLIT_UC = {};
+    for (const [k, v] of Object.entries(TRANSLIT)) {
+        if (v) TRANSLIT_UC[k.toUpperCase()] = v[0].toUpperCase() + v.slice(1);
+        else TRANSLIT_UC[k.toUpperCase()] = '';
+    }
+
+    function slugify(text) {
+        const useDash = document.getElementById('opt-dash').checked;
+        const useLower = document.getElementById('opt-lower').checked;
+        const useDigits = document.getElementById('opt-digits').checked;
+
+        let out = '';
+        for (const ch of text) {
+            if (ch >= 'a' && ch <= 'z') {
+                out += useLower ? ch : ch.toUpperCase();
+            } else if (ch >= 'A' && ch <= 'Z') {
+                out += useLower ? ch.toLowerCase() : ch;
+            } else if (ch >= '0' && ch <= '9') {
+                if (useDigits) out += ch;
+            } else if (ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r') {
+                out += '_';
+            } else {
+                let mapped = null;
+                if (ch >= 'а' && ch <= 'я' || ch === 'ё') mapped = TRANSLIT[ch] ?? null;
+                if (ch >= 'А' && ch <= 'Я' || ch === 'Ё') mapped = TRANSLIT_UC[ch] ?? null;
+                if (mapped !== null) out += mapped;
+            }
+        }
+
+        const sep = useDash ? '-' : '';
+        out = out.replace(/_+/g, () => sep || '');
+        if (useDash) out = out.replace(/-+/g, '-').replace(/^-+/, '').replace(/-+$/, '');
+        return out;
+    }
+
+    function update() {
+        const input = document.getElementById('input').value;
+        const result = slugify(input);
+        const el = document.getElementById('result');
+        const stats = document.getElementById('stats');
+        if (result) {
+            el.textContent = result;
+            el.classList.remove('empty');
+            stats.textContent = result.length + ' символов';
+        } else {
+            el.textContent = '—';
+            el.classList.add('empty');
+            stats.textContent = input ? 'пусто (только знаки/пропуски?)' : '';
+        }
+    }
+
+    document.getElementById('input').addEventListener('input', update);
+    ['opt-dash','opt-lower','opt-digits'].forEach(id =>
+        document.getElementById(id).addEventListener('change', update)
+    );
+    document.getElementById('btn-copy').addEventListener('click', () => {
+        const text = document.getElementById('result').textContent;
+        if (text === '—') return;
+        navigator.clipboard.writeText(text).then(() => {
+            const btn = document.getElementById('btn-copy');
+            btn.textContent = 'Скопировано!';
+            btn.classList.add('copy-flash');
+            setTimeout(() => { btn.textContent = 'Копировать'; btn.classList.remove('copy-flash'); }, 1500);
+        });
+    });
+    document.getElementById('btn-clear').addEventListener('click', () => {
+        document.getElementById('input').value = '';
+        update();
+    });
+    update();
+    </script>
+</body>
+</html>
