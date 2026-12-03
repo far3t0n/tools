@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Regex Test — тест регулярных выражений</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:860px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+label { font-size:13px; color:var(--fg); display:block; margin-bottom:6px; }
+input[type=text] { width:100%; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:10px 12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; }
+textarea { width:100%; min-height:110px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; }
+textarea:focus, input[type=text]:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label.chk { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--fg); }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:380px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre-wrap; word-break:break-word; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+.hl { background:#2b3a67; color:#fff; border-radius:3px; padding:0 2px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Regex Test</h1>
+  <p class="sub">Регулярное выражение vs текст: все совпадения, замена, флаги (global, case-insensitive, multiline), замена → скопировать/скачать.</p>
+
+  <div class="card">
+    <label for="rx">Регулярное выражение</label>
+    <input type="text" id="rx" placeholder="\b\w+@\w+\.\w+\b" spellcheck="false">
+    <div class="row">
+      <label class="chk"><input type="checkbox" id="fG" checked> g (global)</label>
+      <label class="chk"><input type="checkbox" id="fI"> i (ignore case)</label>
+      <label class="chk"><input type="checkbox" id="fM"> m (multiline)</label>
+      <label class="chk"><input type="checkbox" id="fS"> s (dotAll)</label>
+    </div>
+  </div>
+
+  <div class="card">
+    <label for="text">Текст</label>
+    <textarea id="text" placeholder="Вставь текст…" spellcheck="false">Почта: ivan@example.com и petersen@mail.ru
+Второй ящик: Admin@Test.Org — и не-почта @nope
+</textarea>
+    <div class="row">
+      <button id="find">Найти</button>
+      <label class="chk" id="repWrap" style="display:none"><span>Замена</span></label>
+      <input type="text" id="repl" placeholder="$1" style="display:none; flex:1; min-width:120px">
+      <button class="ghost" id="replace" disabled>Заменить</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="dl" disabled>Скачать .txt</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="status" id="status"></div>
+    <pre id="out"></pre>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const rx = $('rx'), fG = $('fG'), fI = $('fI'), fM = $('fM'), fS = $('fS');
+const text = $('text'), findBtn = $('find'), repWrap = $('repWrap'), repl = $('repl'), replaceBtn = $('replace');
+const copyBtn = $('copy'), dlBtn = $('dl'), clearBtn = $('clear');
+const statusEl = $('status'), outEl = $('out'), statsEl = $('stats');
+
+let mode = 'find'; // 'find' | 'replace'
+let found = [];    // {index, length, match, groups}
+let replaced = null;
+
+function flags() {
+  let f = '';
+  if (fG.checked) f += 'g';
+  if (fI.checked) f += 'i';
+  if (fM.checked) f += 'm';
+  if (fS.checked) f += 's';
+  return f;
+}
+
+function buildRe() {
+  const src = rx.value.trim();
+  if (!src) return null;
+  return new RegExp(src, flags());
+}
+
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+function highlight(src) {
+  if (!found.length) return esc(text.value);
+  let out = '', pos = 0;
+  for (const m of found) {
+    out += esc(text.value.slice(pos, m.index)) + '<span class="hl">' + esc(text.value.slice(m.index, m.index + m.length)) + '</span>';
+    pos = m.index + m.length;
+  }
+  out += esc(text.value.slice(pos));
+  return out;
+}
+
+function runFind() {
+  mode = 'find';
+  found = [];
+  replaced = null;
+  const re = buildRe();
+  if (!re) {
+    statusEl.textContent = ''; statusEl.className = 'status';
+    outEl.textContent = '';
+    statsEl.textContent = '';
+    copyBtn.disabled = dlBtn.disabled = replaceBtn.disabled = true;
+    return;
+  }
+  try {
+    if (!fG.checked) {
+      re.lastIndex = 0;
+      const m = re.exec(text.value);
+      if (m) found = [{ index: m.index, length: m[0].length, match: m[0], groups: m.slice(1) }];
+    } else {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(text.value)) !== null) {
+        found.push({ index: m.index, length: m[0].length, match: m[0], groups: m.slice(1) });
+        if (m[0].length === 0) re.lastIndex++; // защита от зацикливания
+        if (found.length >= 10000) { found.length = 10000; break; }
+      }
+    }
+  } catch (e) { statusEl.textContent = 'Ошибка в тексте: ' + e.message; statusEl.className = 'status bad'; outEl.innerHTML = ''; statsEl.textContent = ''; return; }
+
+  statusEl.textContent = found.length ? 'Совпадений: ' + found.length : 'Совпадений нет';
+  statusEl.className = 'status ' + (found.length ? 'ok' : 'bad');
+  outEl.innerHTML = highlight(text.value);
+  const detail = found.slice(0, 100).map((m, i) =>
+    (i + 1) + '. «' + m.match + '»' + (m.groups.length ? ' [' + m.groups.map(g => '«' + g + '»').join(', ') + ']' : '')
+  ).join('\n');
+  statsEl.textContent = (found.length ? 'Список совпадений' + (found.length > 100 ? ' (первые 100 из ' + found.length + ')' : '') + ':\n' : '') + detail;
+  copyBtn.disabled = dlBtn.disabled = false;
+  replaceBtn.disabled = !found.length && !!re;
+}
+
+function runReplace() {
+  mode = 'replace';
+  const re = buildRe();
+  if (!re) return;
+  try {
+    if (!fG.checked) {
+      const r = new RegExp(re.source, re.flags.replace('g','') || re.flags);
+      replaced = text.value.replace(r, repl.value);
+    } else {
+      replaced = text.value.replace(re, repl.value);
+    }
+  } catch (e) {
+    statusEl.textContent = 'Ошибка в тексте: ' + e.message;
+    statusEl.className = 'status bad';
+    outEl.textContent = '';
+    statsEl.textContent = '';
+    return;
+  }
+  statusEl.textContent = 'Замена выполнена';
+  statusEl.className = 'status ok';
+  outEl.textContent = replaced;
+  statsEl.textContent = 'Символов: ' + replaced.length;
+  copyBtn.disabled = dlBtn.disabled = false;
+}
+
+findBtn.onclick = runFind;
+replaceBtn.onclick = runReplace;
+
+function doCopy() {
+  const val = mode === 'replace' ? (replaced || '') : text.value;
+  navigator.clipboard.writeText(val).then(() => {
+    statusEl.textContent = 'Скопировано в буфер';
+    statusEl.className = 'status ok';
+  }).catch(() => { statusEl.textContent = 'Не удалось скопировать'; statusEl.className = 'status bad'; });
+}
+copyBtn.onclick = doCopy;
+
+dlBtn.onclick = () => {
+  const val = mode === 'replace' ? (replaced || '') : text.value;
+  const blob = new Blob([val], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'regex-result.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+clearBtn.onclick = () => {
+  rx.value = ''; text.value = ''; repl.value = '';
+  found = []; replaced = null;
+  statusEl.textContent = ''; statusEl.className = 'status';
+  outEl.textContent = ''; statsEl.textContent = '';
+  copyBtn.disabled = dlBtn.disabled = replaceBtn.disabled = true;
+  rx.focus();
+};
+
+// live
+rx.addEventListener('input', runFind);
+text.addEventListener('input', runFind);
+fG.addEventListener('change', runFind);
+fI.addEventListener('change', runFind);
+fM.addEventListener('change', runFind);
+fS.addEventListener('change', runFind);
+repl.addEventListener('input', () => { if (mode === 'replace') runReplace(); });
+replaceBtn.addEventListener('click', () => {});
+
+runFind();
+</script>
+</body>
+</html>
