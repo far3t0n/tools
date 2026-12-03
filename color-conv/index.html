@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Color Conv — конвертер цветов</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+input[type=text] { background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:10px 12px; font-size:15px; font-family:ui-monospace,Menlo,Consolas,monospace; width:220px; }
+input[type=text]:focus { outline:none; border-color:var(--acc); }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+table { width:100%; border-collapse:collapse; margin-top:4px; }
+td, th { padding:9px 10px; border-bottom:1px solid #262a33; font-size:14px; }
+td.k { color:var(--mut); font-weight:500; width:70px; }
+td.v { font-family:ui-monospace,Menlo,Consolas,monospace; }
+td button { padding:5px 12px; font-size:12px; }
+.swatch { display:inline-block; width:22px; height:22px; border-radius:6px; border:1px solid #2c313c; vertical-align:middle; margin-right:8px; }
+.preview { height:90px; border-radius:10px; border:1px solid #262a33; margin-top:4px; }
+.plabel { font-size:12px; color:var(--mut); margin-bottom:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Color Conv</h1>
+  <p class="sub">Конвертер цветов: HEX, RGB, HSL. Введи любой формат — получишь все.</p>
+
+  <div class="card">
+    <div class="row" style="margin-top:0">
+      <input type="text" id="inp" placeholder="#ff8800 / rgb(255,136,0) / hsl(30,100%,50%)" value="#ff8800" spellcheck="false" autocomplete="off">
+      <button id="swatch-btn" class="ghost">Пипетка с экрана? Нет — нажми и выбери</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card">
+    <div class="plabel">Предпросмотр</div>
+    <div class="preview" id="preview"></div>
+  </div>
+
+  <div class="card">
+    <div class="plabel">Результат</div>
+    <table>
+      <tr><td class="k">HEX</td><td class="v" id="vhex">—</td><td><button class="ghost" data-copy="hex">copy</button></td></tr>
+      <tr><td class="k">RGB</td><td class="v" id="vrgb">—</td><td><button class="ghost" data-copy="rgb">copy</button></td></tr>
+      <tr><td class="k">HSL</td><td class="v" id="vhsl">—</td><td><button class="ghost" data-copy="hsl">copy</button></td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <div class="plabel">Палитра (оттенки)</div>
+    <div id="palette" style="display:flex; gap:6px; flex-wrap:wrap"></div>
+  </div>
+
+  <div class="card">
+    <button class="ghost" id="dl">Скачать .txt</button>
+    <button class="ghost" id="clear">Очистить</button>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), status = $('status'), preview = $('preview'), palette = $('palette');
+const vhex = $('vhex'), vrgb = $('vrgb'), vhsl = $('vhsl');
+let cur = null; // {r,g,b} 0-255
+
+function parseHex(s) {
+  s = s.trim();
+  let m = s.match(/^#?([0-9a-f]{3,8})$/i);
+  if (!m) return null;
+  let h = m[1];
+  if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+  if (h.length === 4) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2]+h[3]+h[3];
+  if (h.length === 6) return { r:parseInt(h.slice(0,2),16), g:parseInt(h.slice(2,4),16), b:parseInt(h.slice(4,6),16) };
+  if (h.length === 8) return { r:parseInt(h.slice(0,2),16), g:parseInt(h.slice(2,4),16), b:parseInt(h.slice(4,6),16) };
+  return null;
+}
+function parseRGB(s) {
+  let m = s.match(/rgba?\(\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*[, ]\s*(\d{1,3})\s*(?:[,/]\s*[\d.]+%?)?\s*\)/i);
+  if (!m) return null;
+  const r=+m[1], g=+m[2], b=+m[3];
+  if (r>255||g>255||b>255) return null;
+  return { r,g,b };
+}
+function parseHSL(s) {
+  let m = s.match(/hsla?\(\s*([\d.]+)(?:deg)?\s*[, ]\s*([\d.]+)%\s*[, ]\s*([\d.]+)%\s*(?:[,/]\s*[\d.]+%?)?\s*\)/i);
+  if (!m) return null;
+  let h=+m[1], l=+m[3]/100, sat=+m[2]/100;
+  h = ((h % 360) + 360) % 360;
+  const c = (1 - Math.abs(2*l - 1)) * sat;
+  const x = c * (1 - Math.abs(((h/60) % 2) - 1));
+  const mm = l - c / 2;
+  let r,g,b;
+  if (h < 60) [r,g,b]=[c,x,0];
+  else if (h < 120) [r,g,b]=[x,c,0];
+  else if (h < 180) [r,g,b]=[0,c,x];
+  else if (h < 240) [r,g,b]=[0,x,c];
+  else if (h < 300) [r,g,b]=[x,0,c];
+  else [r,g,b]=[c,0,x];
+  return { r:Math.round((r+mm)*255), g:Math.round((g+mm)*255), b:Math.round((b+mm)*255) };
+}
+function parseAny(s) {
+  s = s.trim();
+  return parseHex(s) || parseRGB(s) || parseHSL(s);
+}
+
+function toHex(r,g,b) {
+  return '#' + [r,g,b].map(v => v.toString(16).padStart(2,'0')).join('');
+}
+function toHSL(r,g,b) {
+  r/=255; g/=255; b/=255;
+  const max=Math.max(r,g,b), min=Math.min(r,g,b);
+  let h=0, s=0, l=(max+min)/2;
+  if (max !== min) {
+    const d = max-min;
+    s = l > 0.5 ? d/(2-max-min) : d/(max+min);
+    if (max === r) h = ((g-b)/d + (g<b?6:0));
+    else if (max === g) h = (b-r)/d + 2;
+    else h = (r-g)/d + 4;
+    h *= 60;
+  }
+  return { h:Math.round(h), s:Math.round(s*100), l:Math.round(l*100) };
+}
+
+function renderPalette(rgb) {
+  palette.innerHTML = '';
+  // lightness ramp in HSL space
+  const {h,s} = toHSL(rgb.r,rgb.g,rgb.b);
+  const lums = [5,10,20,30,40,50,60,70,80,90,95];
+  lums.forEach(l => {
+    const c = hslToRgb(h,s,l);
+    const d = document.createElement('div');
+    d.style.cssText = `width:44px;height:44px;border-radius:8px;cursor:pointer;border:1px solid #2c313c;display:flex;align-items:center;justify-content:center;font-size:9px;font-family:ui-monospace,monospace;`;
+    d.style.background = toHex(c.r,c.g,c.b);
+    d.style.color = l > 55 ? '#000' : '#fff';
+    d.textContent = toHex(c.r,c.g,c.b).slice(1);
+    d.title = toHex(c.r,c.g,c.b) + ' (L=' + l + '%)';
+    d.onclick = async () => {
+      try { await navigator.clipboard.writeText(toHex(c.r,c.g,c.b)); status.textContent = 'скопировано: ' + toHex(c.r,c.g,c.b); status.className='status ok'; } catch(e){}
+    };
+    palette.appendChild(d);
+  });
+}
+function hslToRgb(h,s,l) {
+  s/=100; l/=100;
+  const c=(1-Math.abs(2*l-1))*s, x=c*(1-Math.abs(((h/60)%2)-1)), mm=l-c/2;
+  let r,g,b;
+  if(h<60)[r,g,b]=[c,x,0]; else if(h<120)[r,g,b]=[x,c,0]; else if(h<180)[r,g,b]=[0,c,x];
+  else if(h<240)[r,g,b]=[0,x,c]; else if(h<300)[r,g,b]=[x,0,c]; else [r,g,b]=[c,0,x];
+  return { r:Math.round((r+mm)*255), g:Math.round((g+mm)*255), b:Math.round((b+mm)*255) };
+}
+
+function render() {
+  const raw = inp.value;
+  if (raw.trim() === '') {
+    vhex.textContent = vrgb.textContent = vhsl.textContent = '—';
+    preview.style.background = 'transparent';
+    palette.innerHTML = '';
+    status.textContent = '';
+    status.className = 'status';
+    cur = null;
+    return;
+  }
+  const c = parseAny(raw);
+  if (!c) {
+    vhex.textContent = vrgb.textContent = vhsl.textContent = '—';
+    preview.style.background = 'transparent';
+    palette.innerHTML = '';
+    status.textContent = 'не распознал формат: нужен HEX, RGB или HSL';
+    status.className = 'status bad';
+    cur = null;
+    return;
+  }
+  cur = c;
+  const hex = toHex(c.r,c.g,c.b);
+  const hsl = toHSL(c.r,c.g,c.b);
+  vhex.textContent = hex;
+  vrgb.textContent = `rgb(${c.r}, ${c.g}, ${c.b})`;
+  vhsl.textContent = `hsl(${hsl.h}, ${hsl.s}%, ${hsl.l}%)`;
+  preview.style.background = hex;
+  renderPalette(c);
+  status.textContent = '';
+  status.className = 'status ok';
+}
+
+inp.addEventListener('input', render);
+
+document.querySelectorAll('[data-copy]').forEach(btn => {
+  btn.onclick = async () => {
+    if (!cur) return;
+    const hex = toHex(cur.r,cur.g,cur.b);
+    const hsl = toHSL(cur.r,cur.g,cur.b);
+    const map = { hex, rgb:`rgb(${cur.r}, ${cur.g}, ${cur.b})`, hsl:`hsl(${hsl.h}, ${hsl.s}%, ${hsl.l}%)` };
+    try {
+      await navigator.clipboard.writeText(map[btn.dataset.copy]);
+      status.textContent = 'скопировано: ' + map[btn.dataset.copy];
+      status.className = 'status ok';
+    } catch(e) {
+      status.textContent = 'не удалось скопировать';
+      status.className = 'status bad';
+    }
+  };
+});
+
+$('dl').onclick = () => {
+  if (!cur) return;
+  const hex = toHex(cur.r,cur.g,cur.b);
+  const hsl = toHSL(cur.r,cur.g,cur.b);
+  const txt = `HEX:  ${hex}\nRGB:  rgb(${cur.r}, ${cur.g}, ${cur.b})\nHSL:  hsl(${hsl.h}, ${hsl.s}%, ${hsl.l}%)\n`;
+  const blob = new Blob([txt], { type:'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'color.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+$('clear').onclick = () => { inp.value=''; render(); inp.focus(); };
+
+// color picker button
+$('swatch-btn').onclick = () => {
+  const inp2 = document.createElement('input');
+  inp2.type = 'color';
+  inp2.style.position='fixed'; inp2.style.left='-999px';
+  document.body.appendChild(inp2);
+  inp2.onchange = () => { inp.value = inp2.value; render(); inp2.remove(); };
+  inp2.click();
+};
+
+render();
+</script>
+</body>
+</html>
