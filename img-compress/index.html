@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Img Compress — сжать изображение</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:860px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.drop { border:2px dashed #2c313c; border-radius:10px; padding:24px; text-align:center; color:var(--mut); cursor:pointer; transition:all .15s; }
+.drop:hover, .drop.over { border-color:var(--acc); color:var(--fg); background:#12141a; }
+.drop b { color:var(--acc); }
+input[type=file] { display:none; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:14px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:.4; cursor:not-allowed; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select, input[type=range] { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:6px 10px; font-size:13px; font-family:inherit; }
+input[type=range] { padding:0; height:26px; accent-color:var(--acc); }
+.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px; margin-bottom:14px; }
+.stat { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:10px 12px; }
+.stat .v { font-size:19px; font-weight:600; color:#fff; font-variant-numeric:tabular-nums; }
+.stat .l { font-size:11px; color:var(--mut); margin-top:2px; }
+.compare { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+@media(max-width:640px){ .compare { grid-template-columns:1fr; } }
+.panel { background:#12141a; border:1px solid #262a33; border-radius:10px; padding:10px; text-align:center; }
+.panel h3 { font-size:12px; color:var(--mut); margin:0 0 8px; font-weight:500; }
+.panel img { max-width:100%; max-height:280px; border-radius:6px; background:#000; }
+.panel .meta { font-size:11px; color:var(--mut); margin-top:8px; }
+#status { font-size:12px; padding:6px 0; min-height:22px; }
+#status.ok { color:var(--ok); }
+#status.bad { color:var(--bad); }
+.hidden { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Img Compress</h1>
+  <p class="sub">Сжать JPEG/PNG/GIF → WebP или PNG. Всё в браузере, файл никуда не отправляется.</p>
+
+  <div class="card">
+    <div class="drop" id="drop">
+      <p>Перетащи изображение сюда или <b>выбери файл</b></p>
+      <input type="file" id="file" accept="image/png,image/jpeg,image/webp,image/gif">
+    </div>
+    <div class="row" id="ctrls" style="display:none">
+      <label>Формат:
+        <select id="fmt">
+          <option value="image/webp">WebP</option>
+          <option value="image/png">PNG</option>
+        </select>
+      </label>
+      <label id="qWrap">Качество: <span id="qVal">75</span>%
+        <input type="range" id="q" min="1" max="100" value="75" style="width:130px">
+      </label>
+      <label>Макс. ширина:
+        <select id="maxw">
+          <option value="0" selected>не менять</option>
+          <option value="1920">1920px</option>
+          <option value="1280">1280px</option>
+          <option value="800">800px</option>
+          <option value="480">480px</option>
+        </select>
+      </label>
+    </div>
+  </div>
+
+  <div class="grid hidden" id="stats">
+    <div class="stat"><div class="v" id="sOrig">—</div><div class="l">исходный размер</div></div>
+    <div class="stat"><div class="v" id="sNew">—</div><div class="l">новый размер</div></div>
+    <div class="stat"><div class="v" id="sSave">—</div><div class="l">сэкономлено</div></div>
+  </div>
+
+  <div class="card hidden" id="outCard">
+    <div class="compare">
+      <div class="panel">
+        <h3>Оригинал</h3>
+        <img id="imgOrig" alt="original">
+        <div class="meta" id="metaOrig"></div>
+      </div>
+      <div class="panel">
+        <h3>Сжатый</h3>
+        <img id="imgNew" alt="compressed">
+        <div class="meta" id="metaNew"></div>
+      </div>
+    </div>
+    <div class="row">
+      <button id="dl" class="hidden">Скачать</button>
+      <button id="reset" class="ghost">Сбросить</button>
+    </div>
+    <div id="status"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const drop=$('drop'), file=$('file'), ctrls=$('ctrls'), fmt=$('fmt'), q=$('q'), qVal=$('qVal'), qWrap=$('qWrap'), maxw=$('maxw');
+const stats=$('stats'), outCard=$('outCard'), imgOrig=$('imgOrig'), imgNew=$('imgNew'), metaOrig=$('metaOrig'), metaNew=$('metaNew');
+const dl=$('dl'), reset=$('reset'), status=$('status');
+
+let origFile=null, origDataUrl=null, resultBlob=null, resultUrl=null;
+
+function fmtSize(b){ if(b==null) return '—'; if(b<1024) return b+' B'; if(b<1048576) return (b/1024).toFixed(1)+' КБ'; return (b/1048576).toFixed(2)+' МБ'; }
+function setStatus(m,c){ status.textContent=m; status.className='status '+(c||''); }
+
+drop.onclick=()=>file.click();
+['dragenter','dragover'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add('over');}));
+['dragleave','drop'].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove('over');}));
+drop.addEventListener('drop',ev=>{ const f=ev.dataTransfer.files[0]; if(f) loadFile(f); });
+file.onchange=()=>{ if(file.files[0]) loadFile(file.files[0]); };
+
+function loadFile(f){
+  if(!f.type.startsWith('image/')){ setStatus('Это не изображение','bad'); return; }
+  origFile=f;
+  const r=new FileReader();
+  r.onload=e=>{
+    origDataUrl=e.target.result;
+    imgOrig.src=origDataUrl;
+    metaOrig.textContent=f.name+' · '+fmtSize(f.size);
+    ctrls.style.display='flex'; outCard.classList.remove('hidden'); stats.classList.remove('hidden');
+    setStatus('Загружено. Настрой параметры и нажми «Скачать»','');
+    compress();
+  };
+  r.readAsDataURL(f);
+}
+
+function compress(){
+  if(!origFile) return;
+  const img=new Image();
+  img.onload=()=>{
+    let w=img.naturalWidth, h=img.naturalHeight;
+    const mw=parseInt(maxw.value,10);
+    if(mw>0 && w>mw){ h=Math.round(h*mw/w); w=mw; }
+    const c=document.createElement('canvas'); c.width=w; c.height=h;
+    const ctx=c.getContext('2d');
+    const isPng=fmt.value==='image/png';
+    if(isPng){ ctx.fillStyle='#fff'; ctx.fillRect(0,0,w,h); }
+    ctx.drawImage(img,0,0,w,h);
+    const quality=parseInt(q.value,10)/100;
+    c.toBlob(blob=>{
+      if(resultUrl){ URL.revokeObjectURL(resultUrl); }
+      resultBlob=blob; resultUrl=URL.createObjectURL(blob);
+      imgNew.src=resultUrl;
+      metaNew.textContent=w+'×'+h+' · '+fmt.value.replace('image/','').toUpperCase()+' · '+fmtSize(blob.size);
+      $('sOrig').textContent=fmtSize(origFile.size);
+      $('sNew').textContent=fmtSize(blob.size);
+      const pct=origFile.size>0?Math.round((1-blob.size/origFile.size)*100):0;
+      $('sSave').textContent=(pct>=0?'−':'+')+Math.abs(pct)+'%';
+      $('sSave').style.color=pct>0?'var(--ok)':'var(--bad)';
+      dl.classList.remove('hidden');
+      setStatus(isPng?'PNG не поддерживает качество':'Сжато','ok');
+    }, fmt.value, quality);
+  };
+  img.onerror=()=>setStatus('Не удалось прочитать изображение','bad');
+  img.src=origDataUrl;
+}
+
+q.oninput=()=>{ qVal.textContent=q.value; compress(); };
+fmt.onchange=()=>{ qWrap.style.display=(fmt.value==='image/png')?'none':'flex'; compress(); };
+maxw.onchange=compress;
+
+dl.onclick=()=>{
+  if(!resultBlob) return;
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(resultBlob);
+  const base=origFile.name.replace(/\.[^.]+$/,'');
+  const ext=fmt.value==='image/webp'?'webp':'png';
+  a.download=base+'_compressed.'+ext;
+  a.click();
+  setStatus('Скачано: '+a.download,'ok');
+};
+
+reset.onclick=()=>{
+  origFile=null; origDataUrl=null;
+  if(resultUrl){ URL.revokeObjectURL(resultUrl); resultUrl=null; }
+  resultBlob=null; file.value='';
+  imgOrig.src=''; imgNew.src=''; metaOrig.textContent=''; metaNew.textContent='';
+  ctrls.style.display='none'; outCard.classList.add('hidden'); stats.classList.add('hidden');
+  $('sOrig').textContent='—'; $('sNew').textContent='—'; $('sSave').textContent='—'; $('sSave').style.color='';
+  dl.classList.add('hidden'); setStatus('');
+};
+</script>
+</body>
+</html>
