@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>password-gen — tools</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0a0a0a; color: #e0e0e0; min-height: 100vh; padding: 20px; }
+h1 { font-size: 1.4rem; margin-bottom: 4px; color: #fff; }
+.sub { font-size: 0.85rem; color: #888; margin-bottom: 20px; }
+.wrap { max-width: 560px; margin: 0 auto; }
+.out { position: relative; margin-bottom: 20px; }
+.out pre { background: #111; border: 1px solid #2a2a2a; border-radius: 8px; padding: 18px 12px; font-family: 'SF Mono', 'Fira Code', monospace; font-size: 1.1rem; white-space: pre-wrap; word-break: break-all; min-height: 56px; color: #4ade80; letter-spacing: 0.5px; }
+.out .btns { position: absolute; top: 8px; right: 8px; display: flex; gap: 6px; }
+.out .btns button { padding: 5px 12px; background: #1a3a1a; border: 1px solid #2a5a2a; color: #4ade80; border-radius: 6px; cursor: pointer; font-size: 0.8rem; }
+.out .btns button:hover { background: #245a24; }
+.row { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+.row label { font-size: 0.9rem; color: #ccc; }
+.row .val { font-family: 'SF Mono', monospace; font-size: 1rem; color: #4ade80; font-weight: bold; }
+input[type=range] { -webkit-appearance: none; width: 100%; height: 6px; background: #2a2a2a; border-radius: 3px; outline: none; margin-top: 8px; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; background: #4ade80; border-radius: 50%; cursor: pointer; }
+input[type=range]::-moz-range-thumb { width: 18px; height: 18px; background: #4ade80; border-radius: 50%; cursor: pointer; border: none; }
+.toggles { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+.toggles label { display: flex; align-items: center; gap: 6px; padding: 8px 14px; background: #151515; border: 1px solid #333; border-radius: 8px; cursor: pointer; font-size: 0.88rem; color: #aaa; transition: all 0.15s; }
+.toggles label.on { background: #1a3a1a; border-color: #2a5a2a; color: #4ade80; }
+.toggles input { accent-color: #4ade80; }
+.gen { width: 100%; padding: 14px; background: #1a3a1a; border: 1px solid #2a5a2a; color: #4ade80; border-radius: 8px; cursor: pointer; font-size: 1rem; font-weight: bold; transition: all 0.15s; }
+.gen:hover { background: #245a24; }
+.strength { margin-top: 16px; }
+.strength .bar { height: 6px; background: #2a2a2a; border-radius: 3px; overflow: hidden; }
+.strength .bar div { height: 100%; width: 0; transition: width 0.3s, background 0.3s; }
+.strength .lbl { font-size: 0.78rem; color: #666; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Генератор паролей</h1>
+<p class="sub">Случайный пароль — длина, символы, копирование</p>
+
+<div class="out">
+<pre id="pw">—</pre>
+<div class="btns">
+<button id="copy">Копировать</button>
+<button id="regen">↻</button>
+</div>
+</div>
+
+<div class="row">
+<label>Длина: <span class="val" id="lenVal">16</span></label>
+</div>
+<input type="range" id="len" min="4" max="64" value="16">
+
+<div class="toggles">
+<label class="on"><input type="checkbox" id="t-upper" checked> A-Z</label>
+<label class="on"><input type="checkbox" id="t-lower" checked> a-z</label>
+<label class="on"><input type="checkbox" id="t-digit" checked> 0-9</label>
+<label class="on"><input type="checkbox" id="t-sym" checked> !@#$%</label>
+</div>
+
+<button class="gen" id="gen">Сгенерировать</button>
+
+<div class="strength">
+<div class="bar"><div id="sbar"></div></div>
+<div class="lbl" id="slbl"></div>
+</div>
+</div>
+<script>
+const pwEl = document.getElementById('pw');
+const lenEl = document.getElementById('len');
+const lenVal = document.getElementById('lenVal');
+const copyBtn = document.getElementById('copy');
+const genBtn = document.getElementById('gen');
+const regenBtn = document.getElementById('regen');
+const sbar = document.getElementById('sbar');
+const slbl = document.getElementById('slbl');
+const tUpper = document.getElementById('t-upper');
+const tLower = document.getElementById('t-lower');
+const tDigit = document.getElementById('t-digit');
+const tSym = document.getElementById('t-sym');
+
+const SETS = {
+  upper: 'ABCDEFGHJKLMNPQRSTUVWXYZ',
+  lower: 'abcdefghijkmnpqrstuvwxyz',
+  digit: '23456789',
+  sym: '!@#$%^&*_-+=?~'
+};
+
+function randInt(max) {
+  const arr = new Uint32Array(1);
+  crypto.getRandomValues(arr);
+  return arr[0] % max;
+}
+
+function generate() {
+  const len = parseInt(lenEl.value, 10);
+  lenVal.textContent = len;
+  let pool = '';
+  const must = [];
+  if (tUpper.checked) { pool += SETS.upper; must.push(SETS.upper); }
+  if (tLower.checked) { pool += SETS.lower; must.push(SETS.lower); }
+  if (tDigit.checked) { pool += SETS.digit; must.push(SETS.digit); }
+  if (tSym.checked) { pool += SETS.sym; must.push(SETS.sym); }
+  if (!pool) { pwEl.textContent = '⚠ выбери хотя бы один набор'; slbl.textContent = ''; sbar.style.width = '0'; return; }
+  let chars = must.map(s => s[randInt(s.length)]);
+  while (chars.length < len) chars.push(pool[randInt(pool.length)]);
+  // shuffle (Fisher-Yates)
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = randInt(i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  const pw = chars.join('');
+  pwEl.textContent = pw;
+  strength(pw);
+}
+
+function strength(pw) {
+  let pool = 0;
+  if (tUpper.checked) pool += SETS.upper.length;
+  if (tLower.checked) pool += SETS.lower.length;
+  if (tDigit.checked) pool += SETS.digit.length;
+  if (tSym.checked) pool += SETS.sym.length;
+  const entropy = pw.length * Math.log2(pool || 1);
+  let pct, color, label;
+  if (entropy < 40) { pct = 25; color = '#f87171'; label = 'слабый (~' + Math.round(entropy) + ' бит)'; }
+  else if (entropy < 60) { pct = 50; color = '#fbbf24'; label = 'средний (~' + Math.round(entropy) + ' бит)'; }
+  else if (entropy < 90) { pct = 75; color = '#4ade80'; label = 'надёжный (~' + Math.round(entropy) + ' бит)'; }
+  else { pct = 100; color = '#22d3ee'; label = 'отличный (~' + Math.round(entropy) + ' бит)'; }
+  sbar.style.width = pct + '%';
+  sbar.style.background = color;
+  slbl.textContent = label;
+}
+
+lenEl.addEventListener('input', () => { lenVal.textContent = lenEl.value; });
+[tUpper, tLower, tDigit, tSym].forEach(cb => {
+  cb.addEventListener('change', () => {
+    cb.parentElement.classList.toggle('on', cb.checked);
+    generate();
+  });
+});
+genBtn.addEventListener('click', generate);
+regenBtn.addEventListener('click', generate);
+copyBtn.addEventListener('click', () => {
+  navigator.clipboard.writeText(pwEl.textContent).then(() => {
+    copyBtn.textContent = '✓';
+    setTimeout(() => copyBtn.textContent = 'Копировать', 1200);
+  });
+});
+generate();
+</script>
+</body>
+</html>
