@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSON Merge — объединить 2+ JSON-объекта</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; --warn:#e0a14a; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:820px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.doc { border:1px solid #2c313c; border-radius:10px; padding:10px; margin-bottom:10px; background:#12141a; }
+.doc-head { display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; }
+.doc-head .name { font-size:12px; color:var(--mut); font-weight:500; }
+.doc-head button { padding:4px 10px; font-size:12px; }
+textarea { width:100%; min-height:90px; resize:vertical; background:#0e1015; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:10px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+textarea.err { border-color:var(--bad); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button.small { padding:4px 10px; font-size:12px; }
+button:active { transform:translateY(1px); }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:420px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre-wrap; word-break:break-all; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.status.warn { color:var(--warn); }
+.conflicts { margin-top:10px; }
+.conflict-item { font-size:12px; font-family:ui-monospace,Menlo,Consolas,monospace; padding:6px 8px; background:#1a1214; border:1px solid #3a2222; border-radius:6px; margin-bottom:6px; color:#e8a8a8; }
+.conflict-item .path { color:var(--warn); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>JSON Merge</h1>
+  <p class="sub">Объединить 2+ JSON-объекта (deep merge). Конфликты ключей можно разрешать: последний побеждает или первый.</p>
+
+  <div class="card">
+    <div id="docs"></div>
+    <div class="row">
+      <button class="ghost" id="add">+ Документ</button>
+      <label>Конфликты:
+        <select id="strategy">
+          <option value="last">последний побеждает</option>
+          <option value="first">первый побеждает</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <button id="merge">Объединить</button>
+      <button class="ghost" id="clear">Очистить всё</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin:0">
+      <h3 style="margin:0; font-size:14px; color:var(--mut)">Результат</h3>
+      <div>
+        <button class="ghost small" id="copy" disabled>Копировать</button>
+        <button class="ghost small" id="dl" disabled>Скачать .json</button>
+      </div>
+    </div>
+    <pre id="out" style="margin-top:10px">—</pre>
+    <div class="conflicts" id="conflicts"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const docsEl = $('docs'), status = $('status'), out = $('out'), conflictsEl = $('conflicts');
+let docCount = 2;
+
+function makeDoc() {
+  const div = document.createElement('div');
+  div.className = 'doc';
+  div.innerHTML = `
+    <div class="doc-head">
+      <span class="name">Документ ${docCount}</span>
+      <button class="ghost small rm">Удалить</button>
+    </div>
+    <textarea spellcheck="false" placeholder='{ "a": 1 }'></textarea>
+  `;
+  const ta = div.querySelector('textarea');
+  div.querySelector('.rm').onclick = () => {
+    if (div.parentElement.children.length <= 2) {
+      status.textContent = 'нужно минимум 2 документа';
+      status.className = 'status warn';
+      return;
+    }
+    div.remove();
+  };
+  ta.addEventListener('input', () => { ta.classList.remove('err'); });
+  docCount++;
+  return div;
+}
+
+// init 2 docs
+docsEl.appendChild(makeDoc());
+docsEl.appendChild(makeDoc());
+
+$('add').onclick = () => {
+  docsEl.appendChild(makeDoc());
+  status.textContent = '';
+};
+
+$('clear').onclick = () => {
+  docsEl.innerHTML = '';
+  docCount = 1;
+  docsEl.appendChild(makeDoc());
+  docsEl.appendChild(makeDoc());
+  out.textContent = '—';
+  conflictsEl.innerHTML = '';
+  status.textContent = '';
+  status.className = 'status';
+  $('copy').disabled = true;
+  $('dl').disabled = true;
+};
+
+function isObj(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
+
+function deepMerge(target, source, strategy, conflicts, path) {
+  for (const key of Object.keys(source)) {
+    const sv = source[key];
+    if (!(key in target)) {
+      target[key] = sv;
+      continue;
+    }
+    const tv = target[key];
+    if (isObj(tv) && isObj(sv)) {
+      deepMerge(tv, sv, strategy, conflicts, path + '/' + key);
+    } else {
+      if (JSON.stringify(tv) !== JSON.stringify(sv)) {
+        conflicts.push({ path: path + '/' + key, a: tv, b: sv });
+      }
+      if (strategy === 'last') {
+        target[key] = sv;
+      }
+      // 'first': keep target (tv)
+    }
+  }
+  return target;
+}
+
+$('merge').onclick = () => {
+  const tas = [...docsEl.querySelectorAll('textarea')];
+  const parsed = [];
+  let ok = true;
+  tas.forEach((ta, i) => {
+    ta.classList.remove('err');
+    const raw = ta.value.trim();
+    if (raw === '') { parsed.push(null); return; }
+    try {
+      parsed.push(JSON.parse(raw));
+    } catch (e) {
+      ta.classList.add('err');
+      status.textContent = 'документ ' + (i + 1) + ': ' + e.message;
+      status.className = 'status bad';
+      ok = false;
+    }
+  });
+  if (!ok) {
+    out.textContent = '—';
+    conflictsEl.innerHTML = '';
+    $('copy').disabled = true;
+    $('dl').disabled = true;
+    return;
+  }
+
+  const strategy = $('strategy').value;
+  const valid = parsed.filter(p => p !== null);
+  if (valid.length === 0) {
+    status.textContent = 'нет валидных JSON-документов';
+    status.className = 'status bad';
+    return;
+  }
+  if (valid.length === 1 && !isObj(valid[0])) {
+    status.textContent = 'необъект: ' + JSON.stringify(valid[0]);
+    status.className = 'status bad';
+    return;
+  }
+
+  const conflicts = [];
+  let skippedNonObj = 0;
+  if (!isObj(valid[0])) skippedNonObj++;
+  let result = isObj(valid[0]) ? JSON.parse(JSON.stringify(valid[0])) : {};
+  for (let i = 1; i < valid.length; i++) {
+    if (isObj(valid[i])) {
+      deepMerge(result, valid[i], strategy, conflicts, '');
+    } else {
+      skippedNonObj++;
+    }
+  }
+
+  out.textContent = JSON.stringify(result, null, 2);
+  $('copy').disabled = false;
+  $('dl').disabled = false;
+
+  if (skippedNonObj > 0 && conflicts.length === 0) {
+    status.textContent = 'объединено ' + valid.length + ' документ(ов), ' + skippedNonObj + ' не-объект пропущено';
+    status.className = 'status warn';
+  } else if (conflicts.length > 0) {
+    status.textContent = conflicts.length + ' конфликт(ов) (' + strategy + ' побеждает)';
+    status.className = 'status warn';
+    conflictsEl.innerHTML = conflicts.map(c =>
+      '<div class="conflict-item"><span class="path">' + c.path + '</span>: ' +
+      JSON.stringify(c.a) + ' → ' + JSON.stringify(c.b) + '</div>'
+    ).join('');
+  } else {
+    status.textContent = 'объединено ' + valid.length + ' документ(ов)';
+    status.className = 'status ok';
+    conflictsEl.innerHTML = '';
+  }
+};
+
+$('copy').onclick = async () => {
+  if (out.textContent === '—') return;
+  try {
+    await navigator.clipboard.writeText(out.textContent);
+    status.textContent = 'скопировано';
+    status.className = 'status ok';
+  } catch (e) {
+    status.textContent = 'не удалось скопировать';
+    status.className = 'status bad';
+  }
+};
+
+$('dl').onclick = () => {
+  if (out.textContent === '—') return;
+  const blob = new Blob([out.textContent], { type: 'application/json;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'merged.json';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+</script>
+</body>
+</html>
