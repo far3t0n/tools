@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSON форматирование</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0a0a0a;color:#c8f7c5;font-family:ui-monospace,Menlo,Consolas,monospace;min-height:100vh;display:flex;flex-direction:column}
+header{padding:16px 24px;border-bottom:1px solid #1a3a1a;display:flex;align-items:center;gap:12px}
+header h1{font-size:18px;color:#4caf50;font-weight:600}
+header .dot{width:10px;height:10px;border-radius:50%;background:#4caf50;flex-shrink:0}
+main{flex:1;display:flex;flex-direction:column;gap:12px;padding:16px 24px;max-width:1100px;width:100%;margin:0 auto}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{background:#1a2a1a;color:#4caf50;border:1px solid #2a4a2a;padding:8px 16px;border-radius:6px;cursor:pointer;font-family:inherit;font-size:14px;transition:background .15s}
+button:hover{background:#2a3a2a}
+button.active{background:#4caf50;color:#0a0a0a;border-color:#4caf50}
+textarea{width:100%;min-height:180px;background:#111;color:#c8f7c5;border:1px solid #1a3a1a;border-radius:6px;padding:12px;font-family:inherit;font-size:14px;resize:vertical;line-height:1.5}
+textarea:focus{outline:none;border-color:#4caf50}
+textarea[readonly]{background:#0d0d0d;color:#8bc88b}
+.panels{display:flex;gap:12px;flex:1}
+.panels>div{flex:1;display:flex;flex-direction:column;gap:6px}
+.panels label{font-size:12px;color:#4caf50;letter-spacing:.5px;text-transform:uppercase}
+select{background:#111;color:#c8f7c5;border:1px solid #1a3a1a;border-radius:6px;padding:6px 10px;font-family:inherit;font-size:13px;cursor:pointer}
+.err{color:#e05555;font-size:13px;padding:4px 0;min-height:20px}
+.status{font-size:12px;color:#4caf50;padding:4px 0}
+.status.ok{color:#4caf50}
+.status.bad{color:#e05555}
+</style>
+</head>
+<body>
+<header>
+<div class="dot"></div>
+<h1>json-fmt</h1>
+</header>
+<main>
+<div class="row">
+<button id="btnFmt" class="active">Форматировать</button>
+<button id="btnMin">Сжать</button>
+<button id="btnClear">Очистить</button>
+<button id="btnCopy">Копировать результат</button>
+</div>
+<div class="row">
+<select id="indent">
+<option value="2">2 пробела</option>
+<option value="4">4 пробела</option>
+<option value="tab">табы</option>
+</select>
+</div>
+<div class="panels">
+<div>
+<label>Вход</label>
+<textarea id="inp" placeholder='{"ключ": "значение"}'></textarea>
+</div>
+<div>
+<label>Результат</label>
+<textarea id="out" readonly placeholder="..."></textarea>
+</div>
+</div>
+<div class="err" id="err"></div>
+<div class="status" id="status"></div>
+</main>
+<script>
+const inp=document.getElementById('inp'),out=document.getElementById('out'),
+err=document.getElementById('err'),status=document.getElementById('status'),
+indent=document.getElementById('indent');
+function space(){const v=indent.value;return v==='tab'?' ':parseInt(v,10)}
+function run(min){
+const s=inp.value.trim();
+if(!s){out.value='';err.textContent='';status.textContent='';return}
+try{
+const o=JSON.parse(s);
+out.value=min?JSON.stringify(o):JSON.stringify(o,null,space());
+err.textContent='';
+const keys=Object.keys(o).length;
+status.textContent='OK, '+keys+' ключ(ей) на верхнем уровне';
+status.className='status ok';
+}catch(e){
+out.value='';
+err.textContent='Ошибка: '+e.message;
+status.textContent='';
+status.className='status bad';
+}}
+inp.addEventListener('input',()=>{
+const b=document.querySelector('.active');
+if(b)run(b.id==='btnMin');
+});
+document.getElementById('btnFmt').onclick=e=>{
+document.querySelectorAll('.row button').forEach(x=>x.classList.remove('active'));
+e.target.classList.add('active');run(false)};
+document.getElementById('btnMin').onclick=e=>{
+document.querySelectorAll('.row button').forEach(x=>x.classList.remove('active'));
+e.target.classList.add('active');run(true)};
+document.getElementById('btnClear').onclick=()=>{inp.value='';out.value='';err.textContent='';status.textContent=''};
+document.getElementById('btnCopy').onclick=()=>{
+if(!out.value)return;
+navigator.clipboard.writeText(out.value).then(()=>{
+const b=document.getElementById('btnCopy');
+const t=b.textContent;b.textContent='Скопировано ✓';
+setTimeout(()=>b.textContent=t,1500)});
+};
+</script>
+</body>
+</html>
