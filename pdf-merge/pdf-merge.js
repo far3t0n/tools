@@ -85,9 +85,17 @@ mergeBtn.addEventListener('click', async () => {
         const blob = new Blob([outputBytes], { type: 'application/pdf' });
         const url = URL.createObjectURL(blob);
         
+        const fileName = prompt('Имя файла:', 'merged.pdf');
+        if (fileName === null) {
+            URL.revokeObjectURL(url);
+            mergeBtn.textContent = 'Объединить';
+            return;
+        }
+        const downloadName = fileName.endsWith('.pdf') ? fileName : fileName + '.pdf';
+        
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'merged.pdf';
+        a.download = downloadName;
         a.click();
         
         URL.revokeObjectURL(url);
