@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>URL Shortener — сократить и проверить URL</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; --warn:#e0a14a; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+label { font-size:13px; color:var(--mut); display:block; margin-bottom:6px; }
+input[type=text] { width:100%; background:#0e1015; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:11px 12px; font-size:15px; font-family:inherit; }
+input[type=text]:focus { outline:none; border-color:var(--acc); }
+input.err { border-color:var(--bad); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button.small { padding:4px 10px; font-size:12px; }
+button:active { transform:translateY(1px); }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.status.warn { color:var(--warn); }
+.result { display:none; margin-top:10px; }
+.result.show { display:block; }
+.short-url { font-size:16px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; word-break:break-all; background:#0e1015; border:1px solid #2c313c; border-radius:8px; padding:10px 12px; margin-bottom:10px; }
+.stats { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:8px; margin-top:10px; }
+.stat { background:#12141a; border:1px solid #2c313c; border-radius:8px; padding:10px; }
+.stat .k { font-size:11px; color:var(--mut); text-transform:uppercase; letter-spacing:.5px; }
+.stat .v { font-size:15px; margin-top:4px; font-family:ui-monospace,Menlo,Consolas,monospace; word-break:break-all; }
+table { width:100%; border-collapse:collapse; margin-top:10px; font-size:13px; }
+th, td { text-align:left; padding:7px 10px; border-bottom:1px solid #2c313c; }
+th { color:var(--mut); font-weight:500; font-size:12px; }
+td .m { font-family:ui-monospace,Menlo,Consolas,monospace; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>URL Shortener</h1>
+  <p class="sub">Сократить URL до короткого вида и проверить, что в нём закрадывается (протокол, домен, query, UTM-мусор, подозрительные параметры).</p>
+
+  <div class="card">
+    <label for="url">URL</label>
+    <input type="text" id="url" placeholder="https://example.com/very/long/path?utm_source=newsletter&next=login">
+    <div class="row">
+      <button id="shorten">Сократить</button>
+      <button class="ghost" id="check">Проверить</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card result" id="result">
+    <label>Короткая ссылка</label>
+    <div class="short-url" id="short"></div>
+    <div class="row">
+      <button class="ghost small" id="copy">Копировать</button>
+    </div>
+    <div class="stats" id="stats"></div>
+    <table id="params" style="display:none">
+      <thead><tr><th>Параметр</th><th>Значение</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const urlEl = $('url'), status = $('status'), result = $('result'), shortEl = $('short'), statsEl = $('stats'), paramsEl = $('params');
+
+const ALPHABET = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+
+function fnv1a(str) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = (h * 0x01000193) >>> 0;
+  }
+  return h >>> 0;
+}
+
+function makeShort(url) {
+  const h = fnv1a(url);
+  let code = '';
+  let n = h;
+  for (let i = 0; i < 5; i++) {
+    code += ALPHABET[n % 62];
+    n = Math.floor(n / 62);
+  }
+  return 'https://tools.far3t0n.su/' + code;
+}
+
+function setStat(cls, text) {
+  status.textContent = text;
+  status.className = 'status ' + cls;
+}
+
+function parseUrl(raw) {
+  let value = raw.trim();
+  if (!/^https?:\/\//i.test(value)) value = 'https://' + value;
+  try {
+    return new URL(value);
+  } catch (e) {
+    return null;
+  }
+}
+
+$('shorten').onclick = () => {
+  const raw = urlEl.value;
+  urlEl.classList.remove('err');
+  if (!raw.trim()) {
+    setStat('bad', 'введите URL');
+    return;
+  }
+  const u = parseUrl(raw);
+  if (!u) {
+    urlEl.classList.add('err');
+    result.classList.remove('show');
+    statsEl.innerHTML = '';
+    paramsEl.style.display = 'none';
+    paramsEl.tBodies[0].innerHTML = '';
+    shortEl.textContent = '';
+    setStat('bad', 'не удалось распознать URL');
+    return;
+  }
+  const short = makeShort(u.href);
+  shortEl.textContent = short;
+  statsEl.innerHTML =
+    stat('Протокол', u.protocol) +
+    stat('Домен', u.hostname) +
+    stat('Порт', u.port || '—') +
+    stat('Путь', u.pathname) +
+    stat('Query', u.search ? u.search : '—') +
+    stat('Fragment', u.hash ? u.hash : '—') +
+    stat('Длина', raw.length + ' → ' + short.length);
+  const params = [...u.searchParams.entries()];
+  if (params.length) {
+    paramsEl.style.display = '';
+    paramsEl.tBodies[0].innerHTML = params.map(([k, v]) =>
+      '<tr><td class="m">' + esc(k) + '</td><td class="m">' + esc(v) + '</td></tr>'
+    ).join('');
+  } else {
+    paramsEl.style.display = 'none';
+  }
+  result.classList.add('show');
+  setStat('ok', 'готово — короткий вариант: ' + short);
+};
+
+function stat(k, v) {
+  return '<div class="stat"><div class="k">' + k + '</div><div class="v">' + esc(v) + '</div></div>';
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+$('check').onclick = () => {
+  const raw = urlEl.value.trim();
+  urlEl.classList.remove('err');
+  if (!raw) {
+    setStat('bad', 'введите URL');
+    return;
+  }
+  const u = parseUrl(raw);
+  if (!u) {
+    urlEl.classList.add('err');
+    setStat('bad', 'не удалось распознать URL');
+    return;
+  }
+  const notes = [];
+  if (u.protocol === 'http:') notes.push('http — без шифрования');
+  if (u.username || u.password) notes.push('в URL есть логин:пароль — не передавайте так');
+  if (u.hostname.includes(' ')) notes.push('домен содержит пробел');
+  const hostInput = raw.replace(/^https?:\/\//i, '').split(/[/?#]/)[0];
+  if (/[\u0400-\u04FF]/.test(hostInput)) notes.push('домен с кириллицей — проверьте, что это не подмена (punycode: ' + u.hostname + ')');
+  const q = new URLSearchParams(u.search);
+  const suspicious = [];
+  const utm = ['utm_source','utm_medium','utm_campaign','utm_term','utm_content'];
+  utm.forEach(k => { if (q.has(k)) suspicious.push(k + '=' + q.get(k)); });
+  ['token','access_token','password','passwd','key','api_key','secret','session','sid','auth','jwt','code'].forEach(k => {
+    if (q.has(k)) suspicious.push(k + '=' + q.get(k));
+  });
+  if (suspicious.length) notes.push('подозрительные параметры: ' + suspicious.join(', '));
+  if (raw.length > 200) notes.push('длинный URL (' + raw.length + ' символов) — лучше сократить');
+  if (notes.length === 0) {
+    setStat('ok', 'пока ничего подозрительного: ' + u.hostname + ', ' + raw.length + ' символов');
+  } else {
+    setStat(notes.some(n => n.startsWith('http') || n.includes('логин')) ? 'bad' : 'warn', notes.join(' | '));
+  }
+};
+
+$('copy').onclick = async () => {
+  const s = shortEl.textContent;
+  if (!s) return;
+  try {
+    await navigator.clipboard.writeText(s);
+    setStat('ok', 'скопировано: ' + s);
+  } catch (e) {
+    setStat('bad', 'не удалось скопировать');
+  }
+};
+
+$('clear').onclick = () => {
+  urlEl.value = '';
+  result.classList.remove('show');
+  statsEl.innerHTML = '';
+  paramsEl.style.display = 'none';
+  paramsEl.tBodies[0].innerHTML = '';
+  shortEl.textContent = '';
+  setStat('', '');
+  urlEl.classList.remove('err');
+};
+</script>
+</body>
+</html>
