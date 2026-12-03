@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Diff Text — сравнение двух текстов</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; --add-bg:#12281c; --add-fg:#7fe0a8; --del-bg:#2a1516; --del-fg:#f0918f; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:980px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+.cols { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+@media (max-width:720px) { .cols { grid-template-columns:1fr; } }
+textarea { width:100%; min-height:160px; background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:10px 12px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.55; resize:vertical; }
+textarea:focus { outline:none; border-color:var(--acc); }
+textarea::placeholder { color:#565b68; }
+pre.diff { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:460px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.6; margin:0; white-space:pre; }
+.line { display:block; }
+.line.add { background:var(--add-bg); color:var(--add-fg); }
+.line.del { background:var(--del-bg); color:var(--del-fg); }
+.line.ctx { color:#aeb4c2; }
+.line hunk { color:#6f7788; background:#161922; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+.stats b.add { color:var(--add-fg); }
+.stats b.del { color:var(--del-fg); }
+.hdr { font-size:14px; color:var(--mut); margin:0 0 8px; }
+.hidden { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Diff Text</h1>
+  <p class="sub">Сравни два текста построчно: что добавлено, удалено и изменено. Unified или split-представление.</p>
+
+  <div class="card">
+    <div class="cols">
+      <div>
+        <div class="hdr">Текст A (старый)</div>
+        <textarea id="ta" placeholder="Вставь или напиши текст A…"></textarea>
+      </div>
+      <div>
+        <div class="hdr">Текст B (новый)</div>
+        <textarea id="tb" placeholder="Вставь или напиши текст B…"></textarea>
+      </div>
+    </div>
+    <div class="row">
+      <label>Вид
+        <select id="view">
+          <option value="unified" selected>Unified</option>
+          <option value="split">Split</option>
+        </select>
+      </label>
+      <button id="go">Сравнить</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="dl" disabled>Скачать .diff</button>
+      <button class="ghost" id="swap">⇄ Поменять местами</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin:0">
+      <div class="hdr" style="margin:0">Результат</div>
+      <div class="status" id="status"></div>
+    </div>
+    <pre id="out" class="diff" style="margin-top:10px">—</pre>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const ta = $('ta'), tb = $('tb'), out = $('out'), statusEl = $('status'), stats = $('stats');
+let lastText = '';
+
+function splitLines(s) {
+  if (s === '') return [];
+  return s.replace(/\r\n/g, '\n').split('\n');
+}
+
+// LCS-based line diff. Returns ops: {type:'eq'|'del'|'add', a, b}
+function diffLines(a, b) {
+  const n = a.length, m = b.length;
+  // DP LCS table
+  const W = m + 1;
+  const dp = new Array((n + 1) * W);
+  for (let i = 0; i <= n; i++) dp[i * W] = 0;
+  for (let j = 0; j <= m; j++) dp[j] = 0;
+  for (let i = 1; i <= n; i++) {
+    for (let j = 1; j <= m; j++) {
+      dp[i * W + j] = a[i - 1] === b[j - 1]
+        ? dp[(i - 1) * W + (j - 1)] + 1
+        : Math.max(dp[(i - 1) * W + j], dp[i * W + (j - 1)]);
+    }
+  }
+  // Backtrack
+  const ops = [];
+  let i = n, j = m;
+  while (i > 0 || j > 0) {
+    if (i > 0 && j > 0 && a[i - 1] === b[j - 1]) {
+      ops.push({type: 'eq', a: a[i - 1], b: b[j - 1]});
+      i--; j--;
+    } else if (j > 0 && (i === 0 || dp[i * W + (j - 1)] >= dp[(i - 1) * W + j])) {
+      ops.push({type: 'add', a: null, b: b[j - 1]});
+      j--;
+    } else {
+      ops.push({type: 'del', a: a[i - 1], b: null});
+      i--;
+    }
+  }
+  ops.reverse();
+  // Merge consecutive del+add into 'chg'
+  const merged = [];
+  let k = 0;
+  while (k < ops.length) {
+    const op = ops[k];
+    if (op.type === 'del') {
+      const dels = [];
+      while (k < ops.length && ops[k].type === 'del') { dels.push(ops[k].a); k++; }
+      const adds = [];
+      while (k < ops.length && ops[k].type === 'add') { adds.push(ops[k].b); k++; }
+      if (adds.length === 0) {
+        for (const d of dels) merged.push({type: 'del', a: d, b: null});
+      } else {
+        const len = Math.max(dels.length, adds.length);
+        for (let t = 0; t < len; t++) {
+          merged.push({type: 'chg', a: t < dels.length ? dels[t] : null, b: t < adds.length ? adds[t] : null});
+        }
+      }
+    } else {
+      merged.push(op);
+      k++;
+    }
+  }
+  return merged;
+}
+
+function counts(ops) {
+  let add = 0, del = 0, chg = 0, eq = 0;
+  for (const op of ops) {
+    if (op.type === 'eq') eq++;
+    else if (op.type === 'add') add++;
+    else if (op.type === 'del') del++;
+    else chg++;
+  }
+  return {add, del, chg, eq};
+}
+
+function renderUnified(ops) {
+  // hunk grouping with 3 lines context
+  const out = [];
+  const n = ops.length;
+  if (n === 0) { out.push({cls:'ctx', text:'(оба текста пусты)'}); return out; }
+  const ctxLen = 3;
+  const inHunk = new Array(n).fill(false);
+  for (let k = 0; k < n; k++) {
+    if (ops[k].type !== 'eq') {
+      for (let t = Math.max(0, k - ctxLen); t <= Math.min(n - 1, k + ctxLen); t++) inHunk[t] = true;
+    }
+  }
+  let aNum = 0, bNum = 0;
+  let k = 0;
+  while (k < n) {
+    if (inHunk[k]) {
+      let hA = -1, hB = -1;
+      const lines = [];
+      const start = k;
+      while (k < n && inHunk[k]) {
+        const op = ops[k];
+        if (op.type === 'eq') { aNum++; bNum++; lines.push({cls:'ctx', pre:'  ', text:op.a}); }
+        else if (op.type === 'add') { bNum++; lines.push({cls:'add', pre:'+ ', text:op.b}); }
+        else if (op.type === 'del') { aNum++; lines.push({cls:'del', pre:'- ', text:op.a}); }
+        else { aNum++; bNum++; lines.push({cls:'chg', pre:'± ', text:(op.a !== null ? op.a : '') + ' → ' + (op.b !== null ? op.b : '')}); }
+        if (hA < 0) { hA = (op.type === 'add') ? aNum - 1 : aNum; }
+        if (hB < 0) { hB = (op.type === 'del') ? bNum - 1 : bNum; }
+        k++;
+      }
+      out.push({cls:'hunk', text:'@@ -' + Math.max(1, hA - ctxLen + 1) + ',' + (aNum - Math.max(1, hA - ctxLen + 1) + 1) + ' +' + Math.max(1, hB - ctxLen + 1) + ',' + (bNum - Math.max(1, hB - ctxLen + 1) + 1) + ' @@'});
+      out.push(...lines);
+      // skip over a run of non-in-hunk eq lines (omitted)
+      if (k < n) {
+        let omitted = 0;
+        while (k < n && !inHunk[k]) { omitted++; k++; }
+        if (omitted > 0) out.push({cls:'hunk', text:'… (' + omitted + ' без изменений)'});
+      }
+    } else {
+      k++;
+    }
+  }
+  // If all equal (no hunks), show whole thing
+  if (!out.some(l => l.cls !== 'ctx' && l.cls !== 'hunk')) {
+    out.length = 0;
+    for (const op of ops) out.push({cls:'ctx', pre:'  ', text:op.a});
+    out.push({cls:'hunk', text:'(тексты идентичны)'});
+  }
+  return out;
+}
+
+function renderSplit(ops) {
+  const out = [];
+  for (const op of ops) {
+    if (op.type === 'eq') out.push({l:{cls:'ctx', text:op.a}, r:{cls:'ctx', text:op.b}});
+    else if (op.type === 'add') out.push({l:{cls:'del', text:''}, r:{cls:'add', text:op.b}});
+    else if (op.type === 'del') out.push({l:{cls:'del', text:op.a}, r:{cls:'add', text:''}});
+    else out.push({l:{cls:'del', text:op.a !== null ? op.a : ''}, r:{cls:'add', text:op.b !== null ? op.b : ''}});
+  }
+  if (out.length === 0) out.push({l:{cls:'ctx', text:''}, r:{cls:'ctx', text:''}});
+  return out;
+}
+
+function esc(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\t/g, '    ');
+}
+
+function render() {
+  const a = splitLines(ta.value);
+  const b = splitLines(tb.value);
+  if (a.length === 0 && b.length === 0) {
+    out.innerHTML = '<span class="line ctx">Вставь текст в оба поля и нажми «Сравнить».</span>';
+    stats.textContent = '';
+    lastText = '';
+    $('copy').disabled = true;
+    $('dl').disabled = true;
+    statusEl.textContent = '';
+    return;
+  }
+  const ops = diffLines(a, b);
+  const c = counts(ops);
+
+  if ($('view').value === 'unified') {
+    const lines = renderUnified(ops);
+    out.innerHTML = lines.map(l => l.cls === 'hunk'
+      ? '<span class="line hunk">' + esc(l.text) + '</span>'
+      : '<span class="line ' + l.cls + '">' + esc(l.pre || '  ') + esc(l.text) + '</span>'
+    ).join('');
+  } else {
+    const rows = renderSplit(ops);
+    out.innerHTML = '<span style="display:grid;grid-template-columns:1fr 1fr;gap:0 12px;">' +
+      rows.map(r =>
+        '<span class="line ' + r.l.cls + '">' + esc(r.l.text) + '</span>' +
+        '<span class="line ' + r.r.cls + '">' + esc(r.r.text) + '</span>'
+      ).join('') + '</span>';
+  }
+
+  lastText = out.innerText;
+  stats.innerHTML = 'рядов A: <b>' + a.length + '</b> · B: <b>' + b.length + '</b> · ' +
+    'ident: <b>' + c.eq + '</b> · <b class="add">+ ' + c.add + '</b> · <b class="del">− ' + c.del + '</b> · изменено: <b>' + c.chg + '</b>';
+  statusEl.textContent = (c.add + c.del + c.chg) === 0 ? 'Тексты идентичны' : 'Найдены отличия';
+  statusEl.className = 'status ' + ((c.add + c.del + c.chg) === 0 ? 'ok' : '');
+  $('copy').disabled = false;
+  $('dl').disabled = false;
+}
+
+$('go').onclick = () => { render(); };
+$('view').onchange = () => { if (lastText) render(); };
+
+$('copy').onclick = async () => {
+  if (!lastText) return;
+  try {
+    await navigator.clipboard.writeText(lastText);
+    statusEl.textContent = 'Скопировано';
+    statusEl.className = 'status ok';
+    setTimeout(() => { render(); }, 1500);
+  } catch(e) {
+    statusEl.textContent = 'Ошибка копирования';
+    statusEl.className = 'status bad';
+  }
+};
+
+$('dl').onclick = () => {
+  if (!lastText) return;
+  const blob = new Blob([lastText + '\n'], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'diff.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+$('swap').onclick = () => {
+  const t = ta.value;
+  ta.value = tb.value;
+  tb.value = t;
+  if (lastText) render();
+};
+
+$('clear').onclick = () => {
+  ta.value = ''; tb.value = '';
+  out.innerHTML = '—';
+  stats.textContent = '';
+  statusEl.textContent = '';
+  lastText = '';
+  $('copy').disabled = true;
+  $('dl').disabled = true;
+};
+
+// Demo on load
+ta.value = 'function greet(name) {\n  return "Hello, " + name;\n}\nconsole.log(greet("world"));\n';
+tb.value = 'function greet(name) {\n  return "Привет, " + name + "!";\n}\nconsole.log(greet("мир"));\n';
+render();
+</script>
+</body>
+</html>
