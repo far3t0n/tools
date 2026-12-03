@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Статистика текста</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:680px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:180px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:14px; font-family:inherit; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+.grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; }
+.stat { background:#12141a; border:1px solid #262a33; border-radius:10px; padding:12px; }
+.stat .n { font-size:22px; font-weight:600; color:var(--acc); }
+.stat .l { font-size:12px; color:var(--mut); margin-top:2px; }
+.words { list-style:none; margin:0; padding:0; }
+.words li { padding:6px 4px; border-bottom:1px solid #22252d; font-size:13px; display:flex; justify-content:space-between; gap:8px; }
+.words li:last-child { border-bottom:none; }
+.words li .cnt { color:var(--mut); font-family:ui-monospace,Menlo,Consolas,monospace; }
+.empty { color:var(--mut); text-align:center; padding:18px; font-size:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Статистика текста</h1>
+  <p class="sub">Слова, символы, предложения, абзацы, частые слова</p>
+
+  <div class="card">
+    <textarea id="text" placeholder="Вставь текст сюда…"></textarea>
+    <div class="row" style="margin-top:10px">
+      <button id="calc">Посчитать</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="grid" id="grid"></div>
+  </div>
+
+  <div class="card">
+    <h3 style="margin:0 0 8px;font-size:14px;color:var(--mut)">Топ-10 слов</h3>
+    <ul class="words" id="top"></ul>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function analyze(t) {
+  const words = (t.trim().match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []);
+  const chars = t.length;
+  const charsNoSpace = t.replace(/\s/g, '').length;
+  const sentences = (t.match(/[^.!?…\n]+[.!?…]+(?=\s|$)/g) || []).length || (t.trim() ? 1 : 0);
+  const paragraphs = t.trim() ? t.trim().split(/\n\s*\n/).length : 0;
+  const lines = t ? t.split('\n').length : 0;
+  const freq = {};
+  const stop = new Set(['в','и','на','не','что','с','по','а','но','из','то','для','это','как','к','у','о','от','за','всё','все','был','была','она','он','мы','ты','он','они','я','его','её','их','мой','твой','мой','так','ещё','еще','уже','только','или','если','потому','чтобы','при','до','над','под','между','после','перед','около','внутри','вокруг','здесь','там','сейчас','когда','где','почему','зачем','кто','чтo']);
+  for (const w of words) {
+    const lw = w.toLowerCase();
+    if (lw.length < 3 || stop.has(lw)) continue;
+    freq[lw] = (freq[lw] || 0) + 1;
+  }
+  const top = Object.entries(freq).sort((a,b) => b[1]-a[1]).slice(0,10);
+  return { words: words.length, chars, charsNoSpace, sentences, paragraphs, lines, top };
+}
+
+function render(r) {
+  const items = [
+    ['Слов', r.words],
+    ['Символов', r.chars],
+    ['Без пробелов', r.charsNoSpace],
+    ['Предложений', r.sentences],
+    ['Абзацев', r.paragraphs],
+    ['Строк', r.lines]
+  ];
+  $('grid').innerHTML = items.map(([l,n]) => `<div class="stat"><div class="n">${n}</div><div class="l">${l}</div></div>`).join('');
+  $('top').innerHTML = r.top.length
+    ? r.top.map(([w,c]) => `<li><span>${w}</span><span class="cnt">${c}</span></li>`).join('')
+    : '<div class="empty">Нет данных</div>';
+}
+
+$('calc').addEventListener('click', () => render(analyze($('text').value)));
+$('clear').addEventListener('click', () => { $('text').value = ''; $('grid').innerHTML = ''; $('top').innerHTML = '<div class="empty">Нет данных</div>'; $('text').focus(); });
+render(analyze(''));
+</script>
+</body>
+</html>
