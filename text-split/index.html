@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Split — разбить текст по разделителю или regex</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:900px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:110px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.55; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button.ghost:hover { border-color:var(--acc); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select, input[type="text"] { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+input[type="text"] { width:180px; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:420px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.7; margin:0; white-space:pre-wrap; word-break:break-all; }
+pre .err { color:var(--bad); }
+pre .n { color:var(--mut); }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+.tabs { display:flex; gap:0; margin-bottom:12px; }
+.tabs button { background:#12141a; border:1px solid #2c313c; color:var(--mut); border-radius:8px 8px 0 0; padding:8px 16px; font-size:13px; }
+.tabs button.on { background:var(--card); color:var(--fg); border-bottom-color:var(--card); }
+#numInput { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Text Split</h1>
+  <p class="sub">Разбивает текст на куски по разделителю или regex. Куски нумеруются.</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="вставь текст сюда…" spellcheck="false"></textarea>
+
+    <div class="tabs">
+      <button id="tabDelim" class="on">По разделителю</button>
+      <button id="tabRegex">По regex</button>
+      <button id="tabNum">По номеру</button>
+    </div>
+
+    <div class="row" id="rowDelim">
+      <label>Разделитель
+        <input type="text" id="delim" value="\n" spellcheck="false">
+      </label>
+      <label><input type="checkbox" id="emptyDelim"> Разделитель — пустая строка (по символам)</label>
+    </div>
+
+    <div class="row" id="rowRegex" style="display:none">
+      <label>Regex
+        <input type="text" id="regex" placeholder="[^a-zA-Zа-яёА-ЯЁ0-9]+" spellcheck="false">
+      </label>
+      <label><input type="checkbox" id="gi"> Глобальный (g)</label>
+      <label><input type="checkbox" id="iFlag" checked> Регистр не важен (i)</label>
+    </div>
+
+    <div class="row" id="rowNum" style="display:none">
+      <label>Разбивать по
+        <input type="text" id="numInput" value="2" style="width:60px">
+        <select id="numMode">
+          <option value="chars">символов</option>
+          <option value="words">слов</option>
+        </select>
+      </label>
+    </div>
+
+    <div class="row">
+      <label><input type="checkbox" id="trimChk"> Обрезать пробелы в кусках</label>
+      <label><input type="checkbox" id="skipEmpty" checked> Пропускать пустые куски</label>
+    </div>
+
+    <div class="row">
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="copyNum" disabled>Скопировать N-й кусок</button>
+      <button class="ghost" id="dl" disabled>Скачать .txt</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin:0">
+      <h3 style="margin:0; font-size:14px; color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <pre id="out">—</pre>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), out = $('out'), status = $('status'), stats = $('stats');
+const delim = $('delim'), regex = $('regex'), numInput = $('numInput');
+const trimChk = $('trimChk'), skipEmpty = $('skipEmpty');
+let chunks = [];
+
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function render() {
+  const raw = inp.value;
+  if (raw === '') {
+    out.textContent = '—';
+    stats.textContent = '';
+    status.textContent = '';
+    status.className = 'status';
+    chunks = [];
+    $('copy').disabled = true;
+    $('copyNum').disabled = true;
+    $('dl').disabled = true;
+    return;
+  }
+
+  let parts = [];
+  let mode = 'delim';
+
+  if ($('rowNum').style.display !== 'none') {
+    mode = 'num';
+    const n = Math.max(1, parseInt(numInput.value, 10) || 1);
+    const isWords = $('numMode').value === 'words';
+    if (isWords) {
+      const words = raw.split(/\s+/).filter(w => w !== '');
+      for (let i = 0; i < words.length; i += n) {
+        parts.push(words.slice(i, i + n).join(' '));
+      }
+    } else {
+      for (let i = 0; i < raw.length; i += n) {
+        parts.push(raw.slice(i, i + n));
+      }
+    }
+  } else if ($('rowRegex').style.display !== 'none') {
+    mode = 'regex';
+    const pat = regex.value;
+    if (pat === '') {
+      out.innerHTML = '<span class="err">Введи regex</span>';
+      stats.textContent = '';
+      status.textContent = '';
+      status.className = 'status';
+      chunks = [];
+      return;
+    }
+    try {
+      const flags = $('gi').checked ? 'g' : '';
+      const re = new RegExp(pat, (flags + ($('iFlag').checked ? 'i' : '')) || 'i');
+      if (!re.global) {
+        // single match: split on first occurrence
+        const m = raw.match(re);
+        if (m && m[0] !== '') {
+          const idx = m.index;
+          parts = [raw.slice(0, idx), raw.slice(idx + m[0].length)];
+        } else {
+          parts = [raw];
+        }
+      } else {
+        // global split: use replace trick
+        const delimiter = '\u0000SPLIT\u0000';
+        parts = raw.replace(re, delimiter).split(delimiter);
+      }
+    } catch (e) {
+      out.innerHTML = `<span class="err">✗ Invalid regex: ${esc(e.message)}</span>`;
+      stats.textContent = '';
+      status.textContent = 'Ошибка regex';
+      status.className = 'status bad';
+      chunks = [];
+      return;
+    }
+  } else {
+    mode = 'delim';
+    if ($('emptyDelim').checked) {
+      parts = Array.from(raw);
+    } else {
+      const d = delim.value;
+      if (d === '') {
+        parts = [raw];
+      } else {
+        // handle \n as literal newline
+        let actualDelim = d;
+        if (d === '\\n') actualDelim = '\n';
+        else if (d === '\\t') actualDelim = '\t';
+        parts = raw.split(actualDelim);
+      }
+    }
+  }
+
+  // trim + skip empty
+  if (trimChk.checked) parts = parts.map(p => p.trim());
+  if (skipEmpty.checked) parts = parts.filter(p => p !== '');
+
+  chunks = parts;
+
+  if (parts.length === 0) {
+    out.textContent = '(пусто)';
+    stats.textContent = 'кусов: 0';
+    status.textContent = '';
+    status.className = 'status';
+    $('copy').disabled = true;
+    $('copyNum').disabled = true;
+    $('dl').disabled = true;
+    return;
+  }
+
+  const lines = parts.map((p, i) => `<span class="n">${String(i + 1).padStart(4, ' ')}│</span> ${esc(p)}`);
+  out.innerHTML = lines.join('\n');
+  const totalChars = raw.length;
+  stats.textContent = `кусов: ${parts.length}, символов всего: ${totalChars}, средний размер: ${Math.round(totalChars / parts.length)}`;
+  status.textContent = '';
+  status.className = 'status ok';
+  $('copy').disabled = false;
+  $('copyNum').disabled = false;
+  $('dl').disabled = false;
+}
+
+function setTab(tab) {
+  const tabs = ['Delim', 'Regex', 'Num'];
+  const btns = { Delim: $('tabDelim'), Regex: $('tabRegex'), Num: $('tabNum') };
+  const rows = { Delim: $('rowDelim'), Regex: $('rowRegex'), Num: $('rowNum') };
+  for (const k of tabs) {
+    btns[k].classList.toggle('on', k === tab);
+    rows[k].style.display = k === tab ? 'flex' : 'none';
+  }
+}
+
+$('tabDelim').onclick = () => { setTab('Delim'); render(); };
+$('tabRegex').onclick = () => { setTab('Regex'); render(); };
+$('tabNum').onclick = () => { setTab('Num'); render(); };
+
+inp.addEventListener('input', render);
+delim.addEventListener('input', render);
+regex.addEventListener('input', render);
+numInput.addEventListener('input', render);
+$('numMode').addEventListener('change', render);
+trimChk.addEventListener('change', render);
+skipEmpty.addEventListener('change', render);
+$('emptyDelim').addEventListener('change', render);
+$('gi').addEventListener('change', render);
+$('iFlag').addEventListener('change', render);
+
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(chunks.join('\n---\n'));
+    status.textContent = 'скопировано';
+    status.className = 'status ok';
+  } catch {
+    status.textContent = 'не удалось скопировать';
+    status.className = 'status bad';
+  }
+};
+
+$('copyNum').onclick = async () => {
+  const n = parseInt(prompt('Номер куска (1-' + chunks.length + '):', '1'), 10);
+  if (n && n >= 1 && n <= chunks.length) {
+    try {
+      await navigator.clipboard.writeText(chunks[n - 1]);
+      status.textContent = `кусок ${n} скопирован`;
+      status.className = 'status ok';
+    } catch {
+      status.textContent = 'не удалось скопировать';
+      status.className = 'status bad';
+    }
+  }
+};
+
+$('dl').onclick = () => {
+  const blob = new Blob([chunks.join('\n---\n')], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'text-split.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+$('clear').onclick = () => { inp.value = ''; render(); inp.focus(); };
+
+render();
+</script>
+</body>
+</html>
