@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Color Contrast — WCAG ratio</title>
+<style>
+:root{--bg:#0f1117;--card:#1a1d27;--border:#2a2d3a;--text:#e4e4e7;--muted:#9ca3af;--accent:#6366f1;--green:#22c55e;--red:#ef4444;--amber:#f59e0b}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:2rem 1rem}
+a{color:var(--accent);text-decoration:none}
+h1{font-size:1.4rem;margin:0 0 .5rem}
+.sub{color:var(--muted);font-size:.85rem;margin-bottom:1.5rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.25rem;width:100%;max-width:640px;margin-bottom:1rem}
+label{font-size:.8rem;color:var(--muted);display:block;margin-bottom:.4rem}
+.row{display:flex;gap:.75rem;margin:.75rem 0;align-items:center;flex-wrap:wrap}
+.row label{margin:0}
+.color-row{display:flex;gap:1rem;align-items:flex-end}
+.color-row>div{flex:1}
+input[type=color]{width:48px;height:36px;border:1px solid var(--border);border-radius:6px;background:var(--bg);cursor:pointer;padding:2px}
+input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:.5rem .7rem;font-family:monospace;font-size:.9rem}
+input[type=text]:focus{outline:none;border-color:var(--accent)}
+select{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:.35rem .6rem;font-size:.85rem}
+button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:.55rem 1.1rem;font-size:.9rem;cursor:pointer;font-weight:600}
+button:hover{opacity:.85}
+button.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+.swap{background:transparent;border:1px solid var(--border);color:var(--text);border-radius:8px;width:40px;height:40px;font-size:1.2rem;cursor:pointer;padding:0}
+.preview{border:1px solid var(--border);border-radius:8px;padding:1.5rem;text-align:center;margin:.75rem 0}
+.preview .txt{font-size:1.1rem;font-weight:600}
+.preview .small{font-size:.8rem;margin-top:.4rem}
+.ratio-big{font-size:2.5rem;font-weight:700;text-align:center;margin:.5rem 0}
+.ratio-big.pass{color:var(--green)}
+.ratio-big.fail{color:var(--red)}
+.results{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:.75rem 0}
+.result-item{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:.6rem .8rem;text-align:center}
+.result-item .lbl{font-size:.7rem;color:var(--muted)}
+.result-item .val{font-size:1rem;font-weight:700;margin-top:.2rem}
+.result-item .val.pass{color:var(--green)}
+.result-item .val.fail{color:var(--red)}
+.result-item .val.na{color:var(--muted)}
+.badge{display:inline-block;font-size:.7rem;padding:.15rem .5rem;border-radius:99px;font-weight:600}
+.badge.pass{background:rgba(34,197,94,.15);color:var(--green)}
+.badge.fail{background:rgba(239,68,68,.15);color:var(--red)}
+.status{font-size:.8rem;margin-top:.5rem;min-height:1.2em}
+.status.ok{color:var(--green)}
+.status.err{color:var(--red)}
+</style>
+</head>
+<body>
+<a href="/" style="margin-bottom:.5rem;font-size:.8rem">← Tools</a>
+<h1>Color Contrast</h1>
+<p class="sub">WCAG contrast ratio · AA / AAA · normal / large text</p>
+
+<div class="card">
+  <div class="color-row">
+    <div>
+      <label for="fgHex">Foreground (текст)</label>
+      <div style="display:flex;gap:.5rem;align-items:center">
+        <input type="color" id="fgPick" value="#ffffff">
+        <input type="text" id="fgHex" value="#ffffff" spellcheck="false">
+      </div>
+    </div>
+    <button class="swap" id="swap" title="Поменять местами">⇄</button>
+    <div>
+      <label for="bgHex">Background (фон)</label>
+      <div style="display:flex;gap:.5rem;align-items:center">
+        <input type="color" id="bgPick" value="#1a1d27">
+        <input type="text" id="bgHex" value="#1a1d27" spellcheck="false">
+      </div>
+    </div>
+  </div>
+
+  <div class="preview" id="preview">
+    <div class="txt">Aa — Превью текста 1234</div>
+    <div class="small">Маленький текст 8px · Large 18px / 14px bold</div>
+  </div>
+
+  <div class="row" style="justify-content:center">
+    <button id="go">Проверить</button>
+    <button id="clear" class="ghost">Очистить</button>
+  </div>
+</div>
+
+<div class="card" id="resultCard" style="display:none">
+  <div class="ratio-big" id="ratioBig">—</div>
+  <div style="text-align:center" id="ratioLabel"></div>
+
+  <div class="results">
+    <div class="result-item">
+      <div class="lbl">AA Normal (4.5:1)</div>
+      <div class="val" id="aaNormal">—</div>
+    </div>
+    <div class="result-item">
+      <div class="lbl">AA Large (3:1)</div>
+      <div class="val" id="aaLarge">—</div>
+    </div>
+    <div class="result-item">
+      <div class="lbl">AAA Normal (7:1)</div>
+      <div class="val" id="aaaNormal">—</div>
+    </div>
+    <div class="result-item">
+      <div class="lbl">AAA Large (4.5:1)</div>
+      <div class="val" id="aaaLarge">—</div>
+    </div>
+  </div>
+  <div id="status" class="status"></div>
+</div>
+
+<script>
+function parseHex(hex){
+  hex=hex.trim().replace(/^#/,'');
+  if(hex.length===3) hex=hex[0]+hex[0]+hex[1]+hex[1]+hex[2]+hex[2];
+  if(hex.length!==6) return null;
+  const n=parseInt(hex,16);
+  if(isNaN(n)) return null;
+  return [ (n>>16)&255, (n>>8)&255, n&255 ];
+}
+
+function srgbToLinear(c){
+  c/=255;
+  return c<=0.04045 ? c/12.92 : Math.pow((c+0.055)/1.055, 2.4);
+}
+
+function luminance(r,g,b){
+  return 0.2126*srgbToLinear(r)+0.7152*srgbToLinear(g)+0.0722*srgbToLinear(b);
+}
+
+function contrastRatio(rgb1,rgb2){
+  const l1=luminance(...rgb1), l2=luminance(...rgb2);
+  const lighter=Math.max(l1,l2), darker=Math.min(l1,l2);
+  return (lighter+0.05)/(darker+0.05);
+}
+
+function fmtRatio(r){
+  return r.toFixed(2)+':1';
+}
+
+function setVal(id, ratio, threshold){
+  const el=document.getElementById(id);
+  const pass=ratio>=threshold;
+  el.textContent=fmtRatio(ratio)+' '+(pass?'✓':'✗');
+  el.className='val '+(pass?'pass':'fail');
+}
+
+function run(){
+  const fgHex=document.getElementById('fgHex').value;
+  const bgHex=document.getElementById('bgHex').value;
+  const fg=parseHex(fgHex), bg=parseHex(bgHex);
+  const status=document.getElementById('status');
+  if(!fg){status.textContent='Некорректный foreground: '+fgHex;status.className='status err';document.getElementById('resultCard').style.display='none';return;}
+  if(!bg){status.textContent='Некорректный background: '+bgHex;status.className='status err';document.getElementById('resultCard').style.display='none';return;}
+  const ratio=contrastRatio(fg,bg);
+  const card=document.getElementById('resultCard');
+  card.style.display='block';
+  status.textContent='';
+  // Preview
+  const pv=document.getElementById('preview');
+  pv.style.background=bgHex.startsWith('#')?bgHex:'#'+bgHex;
+  pv.style.color=fgHex.startsWith('#')?fgHex:'#'+fgHex;
+  // Ratio big
+  const big=document.getElementById('ratioBig');
+  big.textContent=fmtRatio(ratio);
+  big.className='ratio-big '+(ratio>=4.5?'pass':'fail');
+  // Labels
+  const labels=[];
+  if(ratio>=7) labels.push('AAA');
+  else if(ratio>=4.5) labels.push('AA');
+  else if(ratio>=3) labels.push('AA Large only');
+  else labels.push('FAIL');
+  document.getElementById('ratioLabel').innerHTML=labels.map(l=>`<span class="badge ${l==='FAIL'?'fail':'pass'}">${l}</span>`).join(' ');
+  // Results
+  setVal('aaNormal', ratio, 4.5);
+  setVal('aaLarge', ratio, 3);
+  setVal('aaaNormal', ratio, 7);
+  setVal('aaaLarge', ratio, 4.5);
+}
+
+// Sync color picker <-> hex input
+function syncPick(pickId, hexId, otherPick, otherHex){
+  const pick=document.getElementById(pickId), hex=document.getElementById(hexId);
+  pick.addEventListener('input',()=>{hex.value=pick.value;run();});
+  hex.addEventListener('input',()=>{
+    const c=parseHex(hex.value);
+    if(c){pick.value='#'+c.map(v=>v.toString(16).padStart(2,'0')).join('');run();}
+  });
+  hex.addEventListener('blur',()=>{
+    const c=parseHex(hex.value);
+    if(c){hex.value='#'+c.map(v=>v.toString(16).padStart(2,'0')).join('');}
+  });
+}
+syncPick('fgPick','fgHex');
+syncPick('bgPick','bgHex');
+
+document.getElementById('swap').addEventListener('click',()=>{
+  const f=document.getElementById('fgHex').value, b=document.getElementById('bgHex').value;
+  document.getElementById('fgHex').value=b;
+  document.getElementById('bgHex').value=f;
+  document.getElementById('fgPick').value=b.startsWith('#')?b:'#'+b;
+  document.getElementById('bgPick').value=f.startsWith('#')?f:'#'+f;
+  run();
+});
+
+document.getElementById('go').addEventListener('click',run);
+document.getElementById('clear').addEventListener('click',()=>{
+  document.getElementById('fgHex').value='';
+  document.getElementById('bgHex').value='';
+  document.getElementById('fgPick').value='#ffffff';
+  document.getElementById('bgPick').value='#000000';
+  document.getElementById('resultCard').style.display='none';
+  document.getElementById('preview').style.background='var(--bg)';
+  document.getElementById('preview').style.color='var(--text)';
+  document.getElementById('status').textContent='';
+});
+
+// Auto-run on load
+run();
+</script>
+</body>
+</html>
