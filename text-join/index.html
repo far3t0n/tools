@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Join — объединить строки</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --warn:#ffb454; --err:#ff5c77; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:720px; margin:0 auto; }
+h1 { font-size:22px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:18px; margin-bottom:14px; }
+label { display:block; font-size:13px; color:var(--mut); margin-bottom:6px; }
+textarea { width:100%; padding:10px 12px; background:#11141a; border:1px solid #262a33; border-radius:8px; color:var(--fg); font-size:13px; font-family:monospace; resize:vertical; min-height:120px; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin-top:12px; }
+input[type=text] { width:100%; padding:10px 12px; background:#11141a; border:1px solid #262a33; border-radius:8px; color:var(--fg); font-size:15px; font-family:inherit; }
+input[type=text]:focus { outline:none; border-color:var(--acc); }
+.chk { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:13px; color:var(--fg); }
+.chk input { width:auto; }
+.result { margin-top:16px; padding:14px; background:#11141a; border-radius:8px; font-size:13px; line-height:1.6; min-height:40px; white-space:pre-wrap; font-family:monospace; word-break:break-all; }
+.status { font-size:12px; color:var(--mut); margin-top:8px; }
+.status.ok { color:var(--ok); }
+.status.err { color:var(--err); }
+.btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+button { padding:8px 14px; background:var(--acc); border:none; border-radius:8px; color:#fff; font-size:13px; cursor:pointer; font-family:inherit; }
+button:hover { opacity:.85; }
+button.sec { background:#262a33; color:var(--fg); }
+button.cpy { background:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Text Join</h1>
+  <p class="sub">Объединить строки: разделитель, суффикс, перенос</p>
+  <div class="card">
+    <label>Входные строки (каждая строка — элемент)</label>
+    <textarea id="lines" placeholder="apple&#10;banana&#10;cherry"></textarea>
+    <div class="row">
+      <div>
+        <label>Разделитель</label>
+        <input type="text" id="sep" value=", " placeholder=",">
+      </div>
+      <div>
+        <label>Суффикс (после каждого)</label>
+        <input type="text" id="suf" value="" placeholder="'">
+      </div>
+      <div>
+        <label>Префикс (перед каждым)</label>
+        <input type="text" id="pre" value="" placeholder="#">
+      </div>
+    </div>
+    <label class="chk"><input type="checkbox" id="trimLine" checked> Обрезать пробелы у строк</label>
+    <label class="chk"><input type="checkbox" id="skipEmpty" checked> Пропускать пустые строки</label>
+    <label class="chk"><input type="checkbox" id="lastNoSep"> Без разделителя после последнего элемента</label>
+    <div class="result" id="result">Вставьте строки</div>
+    <div class="btns">
+      <button onclick="doJoin()">Объединить</button>
+      <button class="cpy" onclick="copyResult()">⧉ Копировать</button>
+      <button class="sec" onclick="clearAll()">Clear</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+<script>
+let out='';
+function doJoin(){
+  const raw=document.getElementById('lines').value;
+  const sep=document.getElementById('sep').value;
+  const suf=document.getElementById('suf').value;
+  const pre=document.getElementById('pre').value;
+  const trim=document.getElementById('trimLine').checked;
+  const skipEmpty=document.getElementById('skipEmpty').checked;
+  const lastNoSep=document.getElementById('lastNoSep').checked;
+  const res=document.getElementById('result');
+  const st=document.getElementById('status');
+  let items=raw.split('\n');
+  if(trim) items=items.map(s=>s.trim());
+  if(skipEmpty) items=items.filter(s=>s!=='');
+  if(items.length===0){
+    out='';
+    res.textContent='Пусто — нет элементов';
+    st.textContent='';
+    return;
+  }
+  items=items.map(s=>pre+s+suf);
+  out=items.join(sep);
+  if(!lastNoSep && sep) out+=sep;
+  res.textContent=out;
+  st.textContent='OK — '+items.length+' элементов';
+  st.className='status ok';
+}
+function copyResult(){
+  if(!out){alert('Сначала объедините');return;}
+  navigator.clipboard.writeText(out).then(()=>{
+    document.getElementById('status').textContent='Скопировано';
+  });
+}
+function clearAll(){
+  document.getElementById('lines').value='';
+  document.getElementById('result').textContent='Вставьте строки';
+  document.getElementById('status').textContent='';
+  out='';
+}
+</script>
+</body>
+</html>
