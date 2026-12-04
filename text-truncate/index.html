@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Обрезать текст — Tools</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0d1117; color: #e6edf3; min-height: 100vh; padding: 24px; }
+h1 { font-size: 1.4rem; margin-bottom: 4px; }
+.sub { color: #8b949e; font-size: 0.9rem; margin-bottom: 20px; }
+.container { max-width: 720px; margin: 0 auto; }
+.card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+label { display: block; font-size: 0.85rem; color: #8b949e; margin-bottom: 6px; }
+textarea { width: 100%; min-height: 160px; background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: 10px; font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 0.9rem; resize: vertical; }
+textarea:focus { outline: none; border-color: #58a6ff; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.field { flex: 1; min-width: 140px; }
+.field label { margin-bottom: 4px; }
+input[type="number"], input[type="text"], select { width: 100%; background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: 8px 10px; font-size: 0.9rem; }
+input[type="number"]:focus, input[type="text"]:focus, select:focus { outline: none; border-color: #58a6ff; }
+.check { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: #8b949e; cursor: pointer; user-select: none; }
+.check input { accent-color: #58a6ff; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; }
+button { background: #238636; color: #fff; border: none; border-radius: 6px; padding: 8px 18px; font-size: 0.9rem; cursor: pointer; }
+button:hover { background: #2ea043; }
+button.secondary { background: #21262d; border: 1px solid #30363d; }
+button.secondary:hover { background: #30363d; }
+output { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 12px; font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 0.9rem; white-space: pre-wrap; word-break: break-word; min-height: 60px; margin-top: 8px; }
+.stats { font-size: 0.8rem; color: #8b949e; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Обрезать текст</h1>
+  <p class="sub">По символам, словам или строкам + суффикс (…)</p>
+
+  <div class="card">
+    <label for="input">Текст</label>
+    <textarea id="input" placeholder="Вставьте текст…"></textarea>
+  </div>
+
+  <div class="card">
+    <div class="row">
+      <div class="field">
+        <label for="mode">Режим</label>
+        <select id="mode">
+          <option value="chars">Символы</option>
+          <option value="words">Слова</option>
+          <option value="lines">Строки</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="limit">Лимит</label>
+        <input type="number" id="limit" value="100" min="1">
+      </div>
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="suffix">Суффикс</label>
+        <input type="text" id="suffix" value="…">
+      </div>
+      <div class="field">
+        <label class="check" style="margin-top:22px;">
+          <input type="checkbox" id="noSpace" checked> Без пробела перед суффиксом
+        </label>
+      </div>
+    </div>
+    <div class="btns">
+      <button onclick="trunc()">Обрезать</button>
+      <button class="secondary" onclick="copyOut()">Копировать</button>
+      <button class="secondary" onclick="download()">Скачать .txt</button>
+      <button class="secondary" onclick="clearAll()">Очистить</button>
+    </div>
+    <output id="output"></output>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let result = '';
+
+function doTrunc() {
+  const text = $('input').value;
+  const mode = $('mode').value;
+  const limit = Math.max(1, parseInt($('limit').value) || 1);
+  const suffix = $('suffix').value;
+  const noSpace = $('noSpace').checked;
+
+  let out = '';
+  let total = 0;
+
+  if (mode === 'chars') {
+    total = text.length;
+    if (total <= limit) {
+      out = text;
+    } else {
+      out = text.slice(0, limit) + (noSpace ? suffix : ' ' + suffix);
+    }
+  } else if (mode === 'words') {
+    const words = text.split(/\s+/).filter(w => w.length);
+    total = words.length;
+    if (total <= limit) {
+      out = text.trim();
+    } else {
+      out = words.slice(0, limit).join(' ') + (noSpace ? suffix : ' ' + suffix);
+    }
+  } else {
+    const lines = text.split('\n');
+    total = lines.length;
+    if (total <= limit) {
+      out = text;
+    } else {
+      out = lines.slice(0, limit).join('\n') + (noSpace ? suffix : ' ' + suffix);
+    }
+  }
+
+  result = out;
+  $('output').textContent = out;
+  const truncated = total > limit;
+  $('stats').textContent = truncated
+    ? `Обрезано: ${total} → ${mode === 'chars' ? out.length : mode === 'words' ? out.split(/\s+/).filter(w=>w).length : out.split('\n').length} ${mode === 'chars' ? 'симв.' : mode === 'words' ? 'слов' : 'строк'}${suffix && truncated ? ' + суффикс' : ''}`
+    : `Лимит не превышен (${total} ${mode === 'chars' ? 'симв.' : mode === 'words' ? 'слов' : 'строк'})`;
+}
+
+function trunc() { doTrunc(); }
+
+function copyOut() {
+  if (!result) { doTrunc(); }
+  navigator.clipboard.writeText(result).then(() => {
+    const b = event.target; const t = b.textContent; b.textContent = '✓ Скопировано';
+    setTimeout(() => b.textContent = t, 1200);
+  });
+}
+
+function download() {
+  if (!result) { doTrunc(); }
+  const blob = new Blob([result], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'text-truncated.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function clearAll() {
+  $('input').value = '';
+  $('output').textContent = '';
+  $('stats').textContent = '';
+  result = '';
+}
+
+$('input').addEventListener('input', () => { if (result || $('output').textContent) doTrunc(); });
+$('mode').addEventListener('change', doTrunc);
+$('limit').addEventListener('input', doTrunc);
+$('suffix').addEventListener('input', doTrunc);
+$('noSpace').addEventListener('change', doTrunc);
+</script>
+</body>
+</html>
