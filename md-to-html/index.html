@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MD to HTML — markdown → HTML</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:1100px; margin:0 auto; }
+h1 { font-size:22px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
+.row { display:flex; gap:10px; margin-bottom:14px; flex-wrap:wrap; }
+label { font-size:12px; color:var(--mut); display:block; margin-bottom:4px; }
+select, button { background:var(--card); color:var(--fg); border:1px solid #262a33; border-radius:8px; padding:8px 12px; font-size:13px; cursor:pointer; }
+button:hover { border-color:var(--acc); }
+button.primary { background:var(--acc); color:#fff; border-color:var(--acc); }
+.cols { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+@media (max-width:760px){ .cols { grid-template-columns:1fr; } }
+textarea { width:100%; min-height:340px; background:var(--card); color:var(--fg); border:1px solid #262a33; border-radius:10px; padding:12px; font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:13px; resize:vertical; }
+.out { width:100%; min-height:340px; background:var(--card); border:1px solid #262a33; border-radius:10px; padding:12px; font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace; font-size:13px; white-space:pre-wrap; word-break:break-word; }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+.ok { color:var(--ok); }
+pre { background:#0b0d11; border:1px solid #262a33; border-radius:8px; padding:10px; overflow:auto; font-size:12px; }
+code { background:#0b0d11; padding:1px 5px; border-radius:4px; font-size:12px; }
+table { border-collapse:collapse; margin:8px 0; }
+th,td { border:1px solid #333a48; padding:4px 10px; font-size:13px; }
+th { background:#151820; }
+blockquote { border-left:3px solid var(--acc); margin:8px 0; padding:4px 12px; color:var(--mut); }
+a { color:var(--acc); }
+ul,ol { margin:6px 0; padding-left:24px; }
+h1,h2,h3 { border-bottom:1px solid #262a33; padding-bottom:4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>MD to HTML</h1>
+  <p class="sub">Markdown → HTML. Vanilla JS, без зависимостей. Поддерживает: заголовки, <code>bold</code>, <code>italic</code>, <code>~~strike~~</code>, <code>`code`</code>, code blocks, ссылки, изображения, списки (ul/ol), цитаты, таблицы, гориз. линию, <code>~~del~~</code>.</p>
+  <div class="row">
+    <div><label>Опции</label>
+      <select id="mode">
+        <option value="full">Full HTML document</option>
+        <option value="fragment">Fragment (без html/head/body)</option>
+      </select>
+    </div>
+    <div><label></label><button class="primary" id="conv">Конвертировать</button></div>
+    <div><label></label><button id="copy">Copy</button></div>
+    <div><label></label><button id="dl">Скачать .html</button></div>
+    <div><label></label><button id="clear">Очистить</button></div>
+  </div>
+  <div class="cols">
+    <div>
+      <label>Markdown</label>
+      <textarea id="src" placeholder="# Заголовок&#10;&#10;**Жирный** и *курсив* и ~~strike~~ и `code`&#10;&#10;- пункт 1&#10;- пункт 2&#10;&#10;1. first&#10;2. second&#10;&#10;&gt; цитата&#10;&#10;| a | b |&#10;|---|---|&#10;| 1 | 2 |&#10;&#10;[ссылка](https://example.com)![img](https://example.com/i.png)&#10;&#10;```&#10;code block&#10;```&#10;&#10;---"></textarea>
+    </div>
+    <div>
+      <label>HTML</label>
+      <div class="out" id="out"></div>
+      <div class="stats" id="stats"></div>
+    </div>
+  </div>
+</div>
+<script>
+const src = document.getElementById('src');
+const out = document.getElementById('out');
+const stats = document.getElementById('stats');
+const mode = document.getElementById('mode');
+
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+
+function inline(t){
+  t = esc(t);
+  // images ![alt](url)
+  t = t.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (m,alt,url,title)=>`<img src="${url}" alt="${alt}"${title?` title="${title}"`:''}>`);
+  // links [text](url)
+  t = t.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, (m,txt,url,title)=>`<a href="${url}"${title?` title="${title}"`:''}>${txt}</a>`);
+  // inline code `code`
+  t = t.replace(/`([^`]+)`/g, '<code>$1</code>');
+  // bold **x** or __x__
+  t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/__([^_]+)__/g, '<strong>$1</strong>');
+  // italic *x* or _x_
+  t = t.replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>').replace(/(^|[^_])_([^_\s][^_]*)_/g, '$1<em>$2</em>');
+  // strike ~~x~~
+  t = t.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+  return t;
+}
+
+function mdToHtml(md){
+  const lines = md.replace(/\r\n?/g,'\n').split('\n');
+  const html = [];
+  let i = 0;
+  const isTableSep = l => /^\s*\|?[\s:|-]+\|?\s*$/.test(l) && l.includes('-') && l.includes('|');
+  while(i < lines.length){
+    const line = lines[i];
+    // fenced code
+    const fence = line.match(/^```(\w*)/);
+    if(fence){
+      const lang = fence[1]||'';
+      const buf = [];
+      i++;
+      while(i < lines.length && !/^```/.test(lines[i])){ buf.push(lines[i]); i++; }
+      i++; // closing fence
+      html.push(`<pre><code${lang?` class="language-${esc(lang)}"`:''}>${esc(buf.join('\n'))}</code></pre>`);
+      continue;
+    }
+    // heading
+    const h = line.match(/^(#{1,6})\s+(.*)$/);
+    if(h){ html.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); i++; continue; }
+    // hr
+    if(/^\s*(---+|\*\*\*+|___+)\s*$/.test(line)){ html.push('<hr>'); i++; continue; }
+    // blockquote
+    if(/^>\s?/.test(line)){
+      const buf = [];
+      while(i < lines.length && /^>\s?/.test(lines[i])){ buf.push(lines[i].replace(/^>\s?/,'')); i++; }
+      html.push(`<blockquote>${mdToHtml(buf.join('\n'))}</blockquote>`);
+      continue;
+    }
+    // table
+    if(line.includes('|') && i+1 < lines.length && isTableSep(lines[i+1])){
+      const header = line.split('|').map(c=>c.trim()).filter(c=>c!=='');
+      i += 2;
+      const rows = [];
+      while(i < lines.length && lines[i].includes('|')){
+        rows.push(lines[i].split('|').map(c=>c.trim()).filter(c=>c!==''));
+        i++;
+      }
+      let t = '<table><thead><tr>';
+      header.forEach(c=>t+=`<th>${inline(c)}</th>`);
+      t += '</tr></thead><tbody>';
+      rows.forEach(r=>{ t+='<tr>'; header.forEach((_,j)=>t+=`<td>${inline(r[j]||'')}</td>`); t+='</tr>'; });
+      t += '</tbody></table>';
+      html.push(t);
+      continue;
+    }
+    // unordered list
+    if(/^\s*[-*+]\s+/.test(line)){
+      const items = [];
+      while(i < lines.length && /^\s*[-*+]\s+/.test(lines[i])){ items.push(lines[i].replace(/^\s*[-*+]\s+/,'')); i++; }
+      html.push('<ul>'+items.map(it=>`<li>${inline(it)}</li>`).join('')+'</ul>');
+      continue;
+    }
+    // ordered list
+    if(/^\s*\d+[.)]\s+/.test(line)){
+      const items = [];
+      while(i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])){ items.push(lines[i].replace(/^\s*\d+[.)]\s+/,'')); i++; }
+      html.push('<ol>'+items.map(it=>`<li>${inline(it)}</li>`).join('')+'</ol>');
+      continue;
+    }
+    // blank
+    if(/^\s*$/.test(line)){ i++; continue; }
+    // paragraph: gather until blank
+    const buf = [line];
+    i++;
+    while(i < lines.length && !/^\s*$/.test(lines[i]) && !/^(#{1,6}\s|```|>\s?|\s*[-*+]\s|\s*\d+[.)]\s)/.test(lines[i]) && !(lines[i].includes('|') && i+1<lines.length && isTableSep(lines[i+1]))){
+      buf.push(lines[i]); i++;
+    }
+    html.push(`<p>${buf.map(inline).join('<br>')}</p>`);
+  }
+  return html.join('\n');
+}
+
+function convert(){
+  const md = src.value;
+  const frag = mdToHtml(md);
+  let result;
+  if(mode.value === 'full'){
+    result = `<!DOCTYPE html>\n<html lang="ru">\n<head>\n<meta charset="UTF-8">\n<title>Document</title>\n</head>\n<body>\n${frag}\n</body>\n</html>`;
+  } else {
+    result = frag;
+  }
+  out.textContent = result;
+  const bytes = new Blob([result]).size;
+  stats.textContent = `Строк: ${md.split('\n').length} · Байт: ${bytes} · <span class="ok">OK</span>`;
+}
+
+document.getElementById('conv').onclick = convert;
+document.getElementById('copy').onclick = async ()=>{
+  await navigator.clipboard.writeText(out.textContent);
+  stats.textContent = 'Скопировано ✓';
+};
+document.getElementById('dl').onclick = ()=>{
+  const blob = new Blob([out.textContent], {type:'text/html'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'document.html';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+document.getElementById('clear').onclick = ()=>{ src.value=''; out.textContent=''; stats.textContent=''; };
+
+convert();
+</script>
+</body>
+</html>
