@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Num to CSV — N строк в CSV</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+.row:first-child { margin-top:0; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+input[type=number], input[type=text], select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+input[type=number] { width:80px; }
+input[type=text] { width:220px; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:380px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+.hint { font-size:11px; color:var(--mut); margin-top:4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Num to CSV</h1>
+  <p class="sub">Сгенерировать N строк CSV по шаблону. Плейсхолдеры: {N} — номер, {DATE} — дата, {RAND} — случайное число 0-9999.</p>
+
+  <div class="card">
+    <div class="row">
+      <label>Строк
+        <input type="number" id="count" value="5" min="1" max="100000">
+      </label>
+      <label>Нач. номер
+        <input type="number" id="start" value="1" min="0">
+      </label>
+      <label>Шаблон строки
+        <input type="text" id="tpl" value="{N},item_{N},2026-{DATE},{RAND}" style="width:300px">
+      </label>
+    </div>
+    <div class="row">
+      <label>Заголовок
+        <input type="text" id="hdr" value="id,name,date,rand" style="width:200px">
+      </label>
+      <label>
+        <input type="checkbox" id="useHdr" checked> использовать
+      </label>
+      <label>Разделитель
+        <select id="delim">
+          <option value="," selected>Запятая (,)</option>
+          <option value=";">Точка с запятой (;)</option>
+          <option value="&#9;">Табуляция</option>
+        </select>
+      </label>
+    </div>
+    <div class="row">
+      <button id="gen">Сгенерировать</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="dl" disabled>Скачать .csv</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+    <div class="hint">{N} — номер (с нач.), {DATE} — YYYYMMDD, {RAND} — 0-9999. Пустой заголовок = без строки headers.</div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin:0">
+      <h3 style="margin:0; font-size:14px; color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <pre id="out" style="margin-top:10px">—</pre>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const countInp=$('count'), startInp=$('start'), tplInp=$('tpl'),
+      hdrInp=$('hdr'), useHdr=$('useHdr'), delimSel=$('delim');
+const out=$('out'), status=$('status'), stats=$('stats');
+let result='';
+
+function pad2(n){ return n<10 ? '0'+n : ''+n; }
+
+function generate(){
+  let count = parseInt(countInp.value,10);
+  if(isNaN(count)||count<1) count=1;
+  if(count>100000) count=10000;
+  let start = parseInt(startInp.value,10);
+  if(isNaN(start)||start<0) start=1;
+  const tpl = tplInp.value || '{N}';
+  const delim = delimSel.value;
+  const d = new Date();
+  const dateStr = d.getFullYear()+pad2(d.getMonth()+1)+pad2(d.getDate());
+
+  const lines=[];
+  if(useHdr.checked && hdrInp.value.trim()){
+    lines.push(hdrInp.value.trim());
+  }
+  for(let i=0;i<count;i++){
+    const n = start+i;
+    const line = tpl
+      .replaceAll('{N}', String(n))
+      .replaceAll('{DATE}', dateStr)
+      .replaceAll('{RAND}', String(Math.floor(Math.random()*10000)));
+    // escape fields containing the delimiter or quotes
+    const fields = line.split(delim);
+    const esc = fields.map(f=>{
+      f=f.trim();
+      if(f.includes(delim)||f.includes('"')||f.includes('\n')){
+        return '"'+f.replace(/"/g,'""')+'"';
+      }
+      return f;
+    });
+    lines.push(esc.join(delim));
+  }
+  result = lines.join('\n');
+  out.textContent = result;
+  stats.textContent = (lines.length) + ' строк · ' + result.length + ' символов';
+  status.textContent='';
+  $('copy').disabled=false;
+  $('dl').disabled=false;
+}
+
+$('gen').onclick = generate;
+
+$('copy').onclick = async () => {
+  if(!result) return;
+  try {
+    await navigator.clipboard.writeText(result);
+    status.textContent='Скопировано'; status.className='status ok';
+    setTimeout(()=>{status.textContent='';},2000);
+  } catch(e){ status.textContent='Ошибка копирования'; status.className='status bad'; }
+};
+
+$('dl').onclick = () => {
+  if(!result) return;
+  const blob = new Blob([result], {type:'text/csv;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'data.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+
+$('clear').onclick = () => {
+  result=''; out.textContent='—'; stats.textContent=''; status.textContent='';
+  $('copy').disabled=true; $('dl').disabled=true;
+};
+
+generate();
+</script>
+<script src="../tools-nav.js"></script>
+</body>
+</html>
