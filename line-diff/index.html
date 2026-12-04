@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Line Diff — сравнить две строки</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --err:#ff6b6b; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:900px; margin:0 auto; }
+h1 { font-size:22px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+label { display:block; font-size:12px; color:var(--mut); margin-bottom:6px; }
+textarea { width:100%; background:#0d0f13; color:var(--fg); border:1px solid #2a2e38; border-radius:8px; padding:10px 12px; font-size:14px; font-family:inherit; resize:vertical; min-height:80px; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.btns { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+button { background:#23262e; color:var(--fg); border:1px solid #2a2e38; border-radius:8px; padding:8px 14px; font-size:13px; cursor:pointer; transition:background .15s; }
+button:hover { background:#2d3038; }
+button.primary { background:var(--acc); border-color:var(--acc); color:#0f1115; font-weight:600; }
+button.primary:hover { background:#4a7af0; }
+.result { margin-top:16px; }
+.result h3 { margin:0 0 8px; font-size:14px; color:var(--mut); }
+.res-box { background:#0d0f13; border:1px solid #2a2e38; border-radius:8px; padding:12px; font-size:14px; white-space:pre-wrap; word-break:break-all; min-height:40px; }
+.res-box.ok { border-color:var(--ok); }
+.res-box.err { border-color:var(--err); color:var(--err); }
+.stats { display:flex; gap:16px; margin-top:10px; font-size:13px; color:var(--mut); }
+.stats b { color:var(--fg); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Line Diff</h1>
+  <p class="sub">Сравнить две строки — показать, что добавлено / удалено (по строкам)</p>
+
+  <div class="card">
+    <label>Строка A (исходная)</label>
+    <textarea id="a" placeholder="Строка A..."></textarea>
+    <label style="margin-top:12px;">Строка B (новая)</label>
+    <textarea id="b" placeholder="Строка B..."></textarea>
+    <div class="btns">
+      <button class="primary" onclick="doDiff()">Сравнить</button>
+      <button onclick="swap()">⇄ Поменять местами</button>
+      <button onclick="clearAll()">Очистить</button>
+    </div>
+  </div>
+
+  <div class="result" id="res" style="display:none;">
+    <h3>Результат</h3>
+    <div class="res-box" id="out"></div>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<script>
+function doDiff() {
+  const a = document.getElementById('a').value;
+  const b = document.getElementById('b').value;
+  const out = document.getElementById('out');
+  const stats = document.getElementById('stats');
+  const res = document.getElementById('res');
+  res.style.display = 'block';
+
+  // Split by newlines, filter empty lines? Keep them for fidelity.
+  const aLines = a.split('\n');
+  const bLines = b.split('\n');
+
+  // Use LCS (Longest Common Subsequence) for line-level diff
+  // a: length m, b: length n
+  const m = aLines.length, n = bLines.length;
+  // dp[i][j] = LCS length of aLines[i:] and bLines[j:]
+  // To keep memory reasonable, use 2 rows.
+  const dp = Array.from({length: m+1}, () => new Array(n+1).fill(0));
+  for (let i = m-1; i >= 0; i--) {
+    for (let j = n-1; j >= 0; j--) {
+      if (aLines[i] === bLines[j]) dp[i][j] = dp[i+1][j+1] + 1;
+      else dp[i][j] = Math.max(dp[i+1][j], dp[i][j+1]);
+    }
+  }
+
+  // Backtrack to produce diff
+  const added = [], removed = [], common = [];
+  let i = 0, j = 0;
+  while (i < m && j < n) {
+    if (aLines[i] === bLines[j]) {
+      common.push(aLines[i]);
+      i++; j++;
+    } else if (dp[i+1][j] >= dp[i][j+1]) {
+      removed.push(aLines[i]);
+      i++;
+    } else {
+      added.push(bLines[j]);
+      j++;
+    }
+  }
+  while (i < m) { removed.push(aLines[i]); i++; }
+  while (j < n) { added.push(bLines[j]); j++; }
+
+  // Build output
+  let outStr = '';
+  if (removed.length > 0) {
+    outStr += '— удалено (' + removed.length + '):\n' + removed.map(l => '− ' + l).join('\n') + '\n';
+  }
+  if (added.length > 0) {
+    outStr += (outStr ? '\n' : '') + '+ добавлено (' + added.length + '):\n' + added.map(l => '+ ' + l).join('\n') + '\n';
+  }
+  if (removed.length === 0 && added.length === 0) {
+    outStr = 'Строки идентичны (' + m + ' строк)';
+    out.className = 'res-box ok';
+  } else {
+    out.className = 'res-box';
+  }
+  out.textContent = outStr;
+
+  stats.innerHTML = 'Строк A: <b>' + m + '</b> &nbsp; Строк B: <b>' + n + '</b> &nbsp; Общих: <b>' + common.length + '</b> &nbsp; Добавлено: <b>' + added.length + '</b> &nbsp; Удалено: <b>' + removed.length + '</b>';
+}
+
+function swap() {
+  const a = document.getElementById('a');
+  const b = document.getElementById('b');
+  const tmp = a.value;
+  a.value = b.value;
+  b.value = tmp;
+}
+
+function clearAll() {
+  document.getElementById('a').value = '';
+  document.getElementById('b').value = '';
+  document.getElementById('res').style.display = 'none';
+  document.getElementById('out').textContent = '';
+  document.getElementById('stats').innerHTML = '';
+}
+
+// Auto-run on Ctrl+Enter
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey && e.key === 'Enter') doDiff();
+});
+</script>
+</body>
+</html>
