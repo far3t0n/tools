@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Сумма цифр</title>
+<style>
+:root{--bg:#0f1115;--panel:#181b22;--accent:#4f8cff;--text:#e8eaf0;--muted:#8b91a0;--line:#2a2f3a;--ok:#3fb96b;--err:#e5484d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:24px 16px 48px}
+.wrap{max-width:680px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+p.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+textarea{width:100%;background:#0d0f13;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:12px;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+textarea:focus{outline:none;border-color:var(--accent)}
+button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px 16px;font:inherit;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+button.ghost:hover{border-color:var(--accent);filter:none}
+.out{background:#0d0f13;border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.7 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto;min-height:44px}
+.out .err{color:var(--err)}
+.out .ok{color:var(--ok)}
+.stats{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
+.stat{background:#0d0f13;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13px}
+.stat b{color:var(--accent)}
+.copy-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ok);color:#fff;padding:8px 18px;border-radius:20px;opacity:0;transition:all .25s;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Сумма цифр</h1>
+  <p class="sub">Вставь числа — получишь сумму цифр каждого числа и итоговую. Работает с разделителями (пробел, запятая, перенос). 0 deps.</p>
+
+  <div class="card">
+    <label>Числа</label>
+    <textarea id="in" rows="5" placeholder="123&#10;456, 789&#10;1000 111"></textarea>
+    <div class="copy-row">
+      <button id="calc">Считать</button>
+      <button id="clear" class="ghost">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>Результат</label>
+    <div class="out" id="out">—</div>
+    <div class="stats" id="stats"></div>
+    <div class="copy-row">
+      <button id="copy">Копировать</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast">Скопировано</div>
+<script>
+const $=id=>document.getElementById(id);
+const toastEl=$('toast');let toastT;
+function toast(msg){toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('show'),1500);}
+function copy(text,msg){
+  const done=()=>toast(msg||'Скопировано');
+  const fail=()=>toast('Не удалось скопировать');
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done,fail);}
+  else{
+    const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy')?done():fail();}catch(e){fail();}
+    document.body.removeChild(ta);
+  }
+}
+function digitSum(n){let s=0;const str=String(n).replace(/^-/,'');for(const ch of str){s+=+ch;}return s;}
+let lastText='';
+
+function calc(){
+  const raw=$('in').value;
+  const lines=raw.split(/\r?\n/);
+  const out=$('out');
+  const stats=$('stats');
+  stats.innerHTML='';
+  if(!raw.trim()){out.textContent='—';lastText='';return;}
+  const parts=[];const bad=[];
+  for(const ln of lines){
+    if(!ln.trim())continue;
+    for(const t of ln.split(/[\s,;]+/).filter(Boolean)){
+      if(/^-?\d+$/.test(t))parts.push(t);
+      else bad.push(t);
+    }
+  }
+  let html='';
+  if(parts.length){
+    html+='<div class="ok">'+parts.map(t=>t+' → '+digitSum(t)).join('\n')+'</div>';
+  }
+  if(bad.length)html+='<div class="err">Пропущено (не числа): '+bad.join(', ').replace(/</g,'&lt;')+'</div>';
+  if(!parts.length&&!bad.length)html='—';
+  out.innerHTML=html;
+  if(parts.length){
+    const total=parts.reduce((a,t)=>a+digitSum(t),0);
+    stats.innerHTML=
+      '<div class="stat">Чисел: <b>'+parts.length+'</b></div>'+
+      '<div class="stat">Сумма всех: <b>'+total+'</b></div>'+
+      '<div class="stat">Макс: <b>'+Math.max(...parts.map(digitSum))+'</b></div>'+
+      '<div class="stat">Мин: <b>'+Math.min(...parts.map(digitSum))+'</b></div>';
+    lastText=parts.map(t=>t+' → '+digitSum(t)).join('\n')+'\nИтого: '+total;
+  }else{
+    lastText='';
+  }
+}
+
+$('in').addEventListener('input',calc);
+$('calc').addEventListener('click',calc);
+$('clear').addEventListener('click',()=>{$('in').value='';out.textContent='—';stats.innerHTML='';lastText='';});
+$('copy').addEventListener('click',()=>{if(!lastText){toast('Нечего копировать');return;}copy(lastText);});
+</script>
+</body>
+</html>
