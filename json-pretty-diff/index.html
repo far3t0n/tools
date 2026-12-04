@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSON Diff — сравнение двух JSON</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh;padding:20px}
+.container{max-width:1100px;margin:0 auto}
+h1{font-size:1.5rem;margin-bottom:4px;color:#f8fafc}
+.sub{color:#64748b;font-size:.85rem;margin-bottom:20px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+@media(max-width:700px){.grid{grid-template-columns:1fr}}
+.panel{background:#1e293b;border:1px solid #334155;border-radius:10px;overflow:hidden}
+.panel-h{padding:10px 14px;font-size:.8rem;font-weight:600;color:#94a3b8;border-bottom:1px solid #334155;display:flex;justify-content:space-between;align-items:center}
+.panel-h .badge{font-size:.7rem;background:#334155;padding:2px 8px;border-radius:10px}
+textarea{width:100%;height:220px;background:#0f172a;color:#e2e8f0;border:none;padding:12px;font-family:monospace;font-size:.85rem;resize:vertical;outline:none}
+textarea:focus{box-shadow:inset 0 0 0 2px #3b82f6}
+.btns{display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.btn{padding:10px 20px;border:none;border-radius:8px;font-size:.9rem;font-weight:600;cursor:pointer;transition:.15s}
+.btn-primary{background:#3b82f6;color:#fff}
+.btn-primary:hover{background:#2563eb}
+.btn-outline{background:transparent;color:#94a3b8;border:1px solid #334155}
+.btn-outline:hover{background:#1e293b}
+.btn-sm{padding:5px 12px;font-size:.75rem}
+.result{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:16px;display:none}
+.result.show{display:block}
+.result-h{font-size:.9rem;font-weight:600;color:#94a3b8;margin-bottom:12px;display:flex;justify-content:space-between;align-items:center}
+.stats{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.stat{padding:6px 12px;border-radius:6px;font-size:.8rem;font-weight:600}
+.stat-add{background:#064e3b;color:#34d399}
+.stat-del{background:#7f1d1d;color:#f87171}
+.stat-chg{background:#78350f;color:#fbbf24}
+.stat-same{background:#1e3a5f;color:#93c5fd}
+.diff-list{list-style:none}
+.diff-item{padding:8px 12px;border-radius:6px;margin-bottom:4px;font-family:monospace;font-size:.82rem;display:flex;gap:8px;align-items:baseline}
+.diff-item .path{color:#94a3b8;flex-shrink:0;word-break:break-all}
+.diff-item .val{word-break:break-all}
+.diff-add{background:#064e3b22;border-left:3px solid #34d399}
+.diff-del{background:#7f1d1d22;border-left:3px solid #f87171}
+.diff-chg{background:#78350f22;border-left:3px solid #fbbf24}
+.diff-add .val{color:#34d399}
+.diff-del .val{color:#f87171}
+.diff-chg .val{color:#fbbf24}
+.old-val{text-decoration:line-through;opacity:.6;margin-right:6px}
+.new-val{color:#34d399}
+.empty{color:#475569;font-size:.9rem;text-align:center;padding:20px}
+.err{background:#7f1d1d33;border:1px solid #f87171;border-radius:8px;padding:12px;color:#f87171;font-size:.85rem;margin-bottom:14px;display:none}
+.err.show{display:block}
+.copy-btn{background:transparent;border:1px solid #334155;color:#94a3b8;padding:4px 10px;border-radius:6px;font-size:.75rem;cursor:pointer}
+.copy-btn:hover{background:#334155;color:#e2e8f0}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>JSON Diff</h1>
+<p class="sub">Два JSON → diff по путям: добавлено, удалено, изменено</p>
+
+<div class="err" id="err"></div>
+
+<div class="grid">
+  <div class="panel">
+    <div class="panel-h">JSON A <span class="badge" id="badgeA">пусто</span></div>
+    <textarea id="jsonA" placeholder='{"a":1,"b":{"c":2}}'></textarea>
+  </div>
+  <div class="panel">
+    <div class="panel-h">JSON B <span class="badge" id="badgeB">пусто</span></div>
+    <textarea id="jsonB" placeholder='{"a":1,"b":{"c":3},"d":4}'></textarea>
+  </div>
+</div>
+
+<div class="btns">
+  <button class="btn btn-primary" id="btnDiff">Сравнить</button>
+  <button class="btn btn-outline" id="btnSample">Пример</button>
+  <button class="btn btn-outline" id="btnClear">Очистить</button>
+</div>
+
+<div class="result" id="result">
+  <div class="result-h">
+    <span>Результат</span>
+    <button class="copy-btn" id="btnCopy">Копировать</button>
+  </div>
+  <div class="stats" id="stats"></div>
+  <ul class="diff-list" id="diffList"></ul>
+  <div class="empty" id="empty" style="display:none">JSON идентичны — различий нет</div>
+</div>
+</div>
+
+<script>
+function parseJSON(str) {
+  try { return { ok: true, val: JSON.parse(str) }; }
+  catch (e) { return { ok: false, err: e.message }; }
+}
+
+function typeStr(v) {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return 'array';
+  return typeof v;
+}
+
+function flatJSON(obj, prefix, out) {
+  if (out === undefined) out = {};
+  if (obj === null || typeof obj !== 'object') {
+    out[prefix || '$'] = obj;
+    return out;
+  }
+  if (Array.isArray(obj)) {
+    if (obj.length === 0) { out[prefix || '$'] = []; return out; }
+    obj.forEach((v, i) => flatJSON(v, `${prefix}[${i}]`, out));
+    return out;
+  }
+  const keys = Object.keys(obj);
+  if (keys.length === 0) { out[prefix || '$'] = {}; return out; }
+  keys.forEach(k => {
+    const p = prefix ? `${prefix}.${k}` : k;
+    flatJSON(obj[k], p, out);
+  });
+  return out;
+}
+
+function fmtVal(v) {
+  if (v === undefined) return 'undefined';
+  if (v === null) return 'null';
+  if (typeof v === 'string') return `"${v}"`;
+  if (typeof v === 'object') return JSON.stringify(v);
+  return String(v);
+}
+
+function diff(a, b) {
+  const flatA = flatJSON(a);
+  const flatB = flatJSON(b);
+  const keys = new Set([...Object.keys(flatA), ...Object.keys(flatB)]);
+  const added = [], removed = [], changed = [], same = [];
+
+  keys.forEach(k => {
+    const inA = k in flatA, inB = k in flatB;
+    if (inA && inB) {
+      const va = flatA[k], vb = flatB[k];
+      if (JSON.stringify(va) === JSON.stringify(vb)) same.push(k);
+      else changed.push({ path: k, old: va, new: vb });
+    } else if (inA) {
+      removed.push({ path: k, val: flatA[k] });
+    } else {
+      added.push({ path: k, val: flatB[k] });
+    }
+  });
+  return { added, removed, changed, same };
+}
+
+function escHtml(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function render(d) {
+  const stats = document.getElementById('stats');
+  const list = document.getElementById('diffList');
+  const empty = document.getElementById('empty');
+  const result = document.getElementById('result');
+
+  const total = d.added.length + d.removed.length + d.changed.length;
+
+  stats.innerHTML =
+    `<span class="stat stat-add">+ ${d.added.length} добавлено</span>` +
+    `<span class="stat stat-del">− ${d.removed.length} удалено</span>` +
+    `<span class="stat stat-chg">~ ${d.changed.length} изменено</span>` +
+    `<span class="stat stat-same">= ${d.same.length} совпало</span>`;
+
+  if (total === 0) {
+    list.innerHTML = '';
+    empty.style.display = 'block';
+  } else {
+    empty.style.display = 'none';
+    let html = '';
+    d.added.forEach(i => {
+      html += `<li class="diff-item diff-add"><span class="path">${escHtml(i.path)}</span><span class="val">+ ${escHtml(fmtVal(i.val))}</span></li>`;
+    });
+    d.removed.forEach(i => {
+      html += `<li class="diff-item diff-del"><span class="path">${escHtml(i.path)}</span><span class="val">− ${escHtml(fmtVal(i.val))}</span></li>`;
+    });
+    d.changed.forEach(i => {
+      html += `<li class="diff-item diff-chg"><span class="path">${escHtml(i.path)}</span><span class="val"><span class="old-val">${escHtml(fmtVal(i.old))}</span>→ <span class="new-val">${escHtml(fmtVal(i.new))}</span></span></li>`;
+    });
+    list.innerHTML = html;
+  }
+  result.classList.add('show');
+  result._data = d;
+}
+
+function doDiff() {
+  const errEl = document.getElementById('err');
+  errEl.classList.remove('show');
+
+  const aStr = document.getElementById('jsonA').value.trim();
+  const bStr = document.getElementById('jsonB').value.trim();
+
+  if (!aStr || !bStr) {
+    errEl.textContent = 'Заполните оба поля JSON.';
+    errEl.classList.add('show');
+    return;
+  }
+
+  const pa = parseJSON(aStr);
+  const pb = parseJSON(bStr);
+  if (!pa.ok) {
+    errEl.textContent = 'JSON A: ' + pa.err;
+    errEl.classList.add('show');
+    return;
+  }
+  if (!pb.ok) {
+    errEl.textContent = 'JSON B: ' + pb.err;
+    errEl.classList.add('show');
+    return;
+  }
+
+  const d = diff(pa.val, pb.val);
+  render(d);
+}
+
+document.getElementById('btnDiff').onclick = doDiff;
+
+document.getElementById('btnSample').onclick = () => {
+  document.getElementById('jsonA').value = JSON.stringify({
+    name: "project",
+    version: "1.0.0",
+    deps: ["react", "lodash"],
+    config: { theme: "dark", debug: false }
+  }, null, 2);
+  document.getElementById('jsonB').value = JSON.stringify({
+    name: "project",
+    version: "1.1.0",
+    deps: ["react", "vue"],
+    config: { theme: "dark", debug: true },
+    newField: 42
+  }, null, 2);
+  doDiff();
+};
+
+document.getElementById('btnClear').onclick = () => {
+  document.getElementById('jsonA').value = '';
+  document.getElementById('jsonB').value = '';
+  document.getElementById('result').classList.remove('show');
+  document.getElementById('err').classList.remove('show');
+};
+
+document.getElementById('btnCopy').onclick = () => {
+  const d = document.getElementById('result')._data;
+  if (!d) return;
+  let txt = 'JSON DIFF\n';
+  txt += `Добавлено: ${d.added.length}, Удалено: ${d.removed.length}, Изменено: ${d.changed.length}\n\n`;
+  d.added.forEach(i => txt += `+ ${i.path} = ${fmtVal(i.val)}\n`);
+  d.removed.forEach(i => txt += `- ${i.path} = ${fmtVal(i.val)}\n`);
+  d.changed.forEach(i => txt += `~ ${i.path}: ${fmtVal(i.old)} → ${fmtVal(i.new)}\n`);
+  navigator.clipboard.writeText(txt).then(() => {
+    document.getElementById('btnCopy').textContent = 'Скопировано!';
+    setTimeout(() => document.getElementById('btnCopy').textContent = 'Копировать', 1500);
+  });
+};
+
+// live badge
+['jsonA','jsonB'].forEach(id => {
+  document.getElementById(id).addEventListener('input', () => {
+    const v = document.getElementById(id).value.trim();
+    const badge = document.getElementById(id === 'jsonA' ? 'badgeA' : 'badgeB');
+    if (!v) { badge.textContent = 'пусто'; badge.style.background = '#334155'; return; }
+    const p = parseJSON(v);
+    if (p.ok) { badge.textContent = 'OK'; badge.style.background = '#064e3b'; }
+    else { badge.textContent = 'ошибка'; badge.style.background = '#7f1d1d'; }
+  });
+});
+</script>
+</body>
+</html>
