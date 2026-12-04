@@ -37,7 +37,7 @@ button.fn { color:var(--mut); font-size:13px; }
 <div class="wrap">
   <a class="back" href="../">← Tools</a>
   <h1>Num Pad</h1>
-  <p class="sub">Калькулятор: скобки, %, доли. Live-результат.</p>
+  <p class="sub">Калькулятор: скобки, %, √. Live-результат, история, клавиатура.</p>
   <div class="display">
     <div class="expr" id="expr"></div>
     <div class="result" id="result">0</div>
@@ -52,8 +52,8 @@ button.fn { color:var(--mut); font-size:13px; }
 const KEYS = [
   ['C','fn','clear'], ['(','op'], ['7','num'], ['8','num'], ['9','num'],
   ['÷','op','/'], ['×','op','*'], ['−','op','-'], ['+','op'], ['%','op'],
-  ['4','num'], ['5','num'], ['6','num'], [',','num','.'], ['⌫','fn','back'],
-  ['1','num'], ['2','num'], ['3','num'], ['=','eq','eval'], ['√','fn','√('], [')','op'],
+  ['4','num'], ['5','num'], ['6','num'], ['0','num'], ['⌫','fn','back'],
+  ['1','num'], ['2','num'], ['3','num'], [',','num','.'], ['=','eq','eval'], ['√','fn','sqrt'], [')','op'],
 ];
 let expr = '', hist = [];
 const exprEl = document.getElementById('expr');
@@ -63,12 +63,13 @@ const histList = document.getElementById('hist-list');
 const histCount = document.getElementById('hist-count');
 
 function parse(s) {
-  // numbers, + - * / %, ( )
-  const t = s.replace(/,/g, '.').replace(/√/g, 'Math.sqrt').replace(/\*/g, '*').replace(/÷/g, '/');
+  let t = s.replace(/,/g, '.').replace(/√/g, 'Math.sqrt').replace(/÷/g, '/').replace(/×/g, '*').replace(/−/g, '-');
   if (!/^[\d.+\-*/%()Math.sqrt\s]*$/.test(t)) throw 'bad';
-  if (/[^Mathsqrt.]/.test('')) throw 'bad';
-  // %: a% -> a/100 (unary postfix)
-  const tt = t.replace(/(\d+\.?\d*)%/g, '($1/100)');
+  // % as binary: a%b -> (a/100*b)
+  let tt = t.replace(/(\d+(?:\.\d+)?)\s*%/g, '($1/100*');
+  const open = (tt.match(/\(/g) || []).length;
+  const close = (tt.match(/\)/g) || []).length;
+  if (open > close) tt += ')'.repeat(open - close);
   const f = new Function('Math', 'return (' + tt + ');');
   return f(Math);
 }
@@ -87,10 +88,15 @@ function render() {
 function press(k) {
   if (k === 'clear') { expr = ''; render(); return; }
   if (k === 'back') { expr = expr.slice(0, -1); render(); return; }
+  if (k === 'sqrt') { expr += '√('; render(); return; }
   if (k === 'eval') {
     try {
-      const v = fmt(parse(expr));
-      hist.unshift({ e: expr, r: v });
+      const closed = expr.replace(/\(/g, '(x');
+      const open = (closed.match(/\(x/g) || []).length;
+      const close = (expr.match(/\)/g) || []).length;
+      const full = expr + ')'.repeat(Math.max(0, open - close));
+      const v = fmt(parse(full));
+      hist.unshift({ e: full, r: v });
       hist = hist.slice(0, 30);
       renderHist();
       expr = v;
