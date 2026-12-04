@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Char Info — Unicode-инспектор</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:720px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.input-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+textarea { width:100%; min-height:50px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:16px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+table { width:100%; border-collapse:collapse; }
+td, th { padding:8px 10px; border-bottom:1px solid #262a33; font-size:13px; vertical-align:top; }
+th { color:var(--mut); font-weight:500; text-align:left; width:130px; white-space:nowrap; }
+td.val { font-family:ui-monospace,Menlo,Consolas,monospace; word-break:break-all; }
+.char-preview { font-size:48px; text-align:center; padding:16px; background:#12141a; border-radius:8px; margin-bottom:14px; min-height:80px; display:flex; align-items:center; justify-content:center; }
+.char-preview.empty { color:var(--mut); font-size:14px; }
+.grid-chars { display:grid; grid-template-columns:repeat(auto-fill, minmax(140px, 1fr)); gap:8px; margin-top:12px; }
+.char-cell { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:10px; font-size:12px; }
+.char-cell .ch { font-size:24px; text-align:center; margin-bottom:6px; }
+.char-cell .info { color:var(--mut); font-family:ui-monospace,Menlo,Consolas,monospace; font-size:11px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Char Info</h1>
+  <p class="sub">Unicode-инспектор: код, имя, категория, escape-последовательности</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="Введи текст…" spellcheck="false"></textarea>
+    <div class="row">
+      <button id="go">Анализировать</button>
+      <button class="ghost" id="clear">Очистить</button>
+      <button class="ghost" id="copy">Копировать</button>
+    </div>
+  </div>
+
+  <div class="card" id="preview-card" style="display:none">
+    <div class="char-preview" id="preview">—</div>
+  </div>
+
+  <div class="card" id="table-card" style="display:none">
+    <table id="tbl"></table>
+  </div>
+
+  <div class="card" id="multi-card" style="display:none">
+    <h3 style="margin:0 0 8px; font-size:14px; color:var(--mut)">Все символы</h3>
+    <div class="grid-chars" id="grid"></div>
+  </div>
+
+  <div class="status" id="st"></div>
+  <footer style="margin-top:18px; color:var(--mut); font-size:12px"><a href="../" style="color:var(--acc); text-decoration:none">← все тулзы</a></footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const CATEGORIES = {
+  Lu:'Upper case letter', Ll:'Lower case letter', Lt:'Title case letter',
+  Lm:'Modifier letter', Lo:'Other letter',
+  Mn:'Non-spacing mark', Mc:'Spacing combining mark', Me:'Enclosing mark',
+  Nd:'Decimal number', Nl:'Letter number', No:'Other number',
+  Pc:'Connector punctuation', Pd:'Dash punctuation', Ps:'Open punctuation',
+  Pe:'Close punctuation', Pi:'Initial quote', Pf:'Final quote',
+  Po:'Other punctuation', Sm:'Math symbol', Sc:'Currency symbol',
+  Sk:'Modifier symbol', So:'Other symbol',
+  Zs:'Space separator', Zl:'Line separator', Zp:'Paragraph separator',
+  Cc:'Control', Cf:'Format', Co:'Private use', Cs:'Surrogate', Cn:'Unassigned'
+};
+
+function charInfo(ch) {
+  const code = ch.codePointAt(0);
+  const hex = 'U+' + code.toString(16).toUpperCase().padStart(4, '0');
+  const dec = code;
+  const oct = '0o' + code.toString(8);
+  const bin = '0b' + code.toString(2);
+  
+  // Name: use Intl if available
+  let name = '';
+  try {
+    // Use Unicode name from a small built-in map for common chars
+    const commonNames = {
+      32:'SPACE', 33:'EXCLAMATION MARK', 34:'QUOTATION MARK', 35:'NUMBER SIGN',
+      36:'DOLLAR SIGN', 37:'PERCENT SIGN', 38:'COMMERCIAL AT', 39:'APOSTROPHE',
+      40:'LEFT PARENTHESIS', 41:'RIGHT PARENTHESIS', 42:'ASTERISK',
+      43:'PLUS SIGN', 44:'COMMA', 45:'HYPHEN-MINUS', 46:'FULL STOP',
+      47:'SOLIDUS', 48:'DIGIT ZERO', 49:'DIGIT ONE', 50:'DIGIT TWO',
+      51:'DIGIT THREE', 52:'DIGIT FOUR', 53:'DIGIT FIVE', 54:'DIGIT SIX',
+      55:'DIGIT SEVEN', 56:'DIGIT EIGHT', 57:'DIGIT NINE',
+      58:'COLON', 59:'SEMICOLON', 60:'LESS-THAN SIGN', 61:'EQUALS SIGN',
+      62:'GREATER-THAN SIGN', 63:'QUESTION MARK', 64:'COMMERCIAL AT',
+      65:'LATIN CAPITAL LETTER A', 66:'LATIN CAPITAL LETTER B',
+      67:'LATIN CAPITAL LETTER C', 68:'LATIN CAPITAL LETTER D',
+      69:'LATIN CAPITAL LETTER E', 70:'LATIN CAPITAL LETTER F',
+      71:'LATIN CAPITAL LETTER G', 72:'LATIN CAPITAL LETTER H',
+      73:'LATIN CAPITAL LETTER I', 74:'LATIN CAPITAL LETTER J',
+      75:'LATIN CAPITAL LETTER K', 76:'LATIN CAPITAL LETTER L',
+      77:'LATIN CAPITAL LETTER M', 78:'LATIN CAPITAL LETTER N',
+      79:'LATIN CAPITAL LETTER O', 80:'LATIN CAPITAL LETTER P',
+      81:'LATIN CAPITAL LETTER Q', 82:'LATIN CAPITAL LETTER R',
+      83:'LATIN CAPITAL LETTER S', 84:'LATIN CAPITAL LETTER T',
+      85:'LATIN CAPITAL LETTER U', 86:'LATIN CAPITAL LETTER V',
+      87:'LATIN CAPITAL LETTER W', 88:'LATIN CAPITAL LETTER X',
+      89:'LATIN CAPITAL LETTER Y', 90:'LATIN CAPITAL LETTER Z',
+      91:'LEFT SQUARE BRACKET', 92:'REVERSE SOLIDUS', 93:'RIGHT SQUARE BRACKET',
+      94:'CIRCUMFLEX ACCENT', 95:'LOW LINE', 96:'GRAVE ACCENT',
+      97:'LATIN SMALL LETTER A', 98:'LATIN SMALL LETTER B',
+      99:'LATIN SMALL LETTER C', 100:'LATIN SMALL LETTER D',
+      101:'LATIN SMALL LETTER E', 102:'LATIN SMALL LETTER F',
+      103:'LATIN SMALL LETTER G', 104:'LATIN SMALL LETTER H',
+      105:'LATIN SMALL LETTER I', 106:'LATIN SMALL LETTER J',
+      107:'LATIN SMALL LETTER K', 108:'LATIN SMALL LETTER L',
+      109:'LATIN SMALL LETTER M', 110:'LATIN SMALL LETTER N',
+      111:'LATIN SMALL LETTER O', 112:'LATIN SMALL LETTER P',
+      113:'LATIN SMALL LETTER Q', 114:'LATIN SMALL LETTER R',
+      115:'LATIN SMALL LETTER S', 116:'LATIN SMALL LETTER T',
+      117:'LATIN SMALL LETTER U', 118:'LATIN SMALL LETTER V',
+      119:'LATIN SMALL LETTER W', 120:'LATIN SMALL LETTER X',
+      121:'LATIN SMALL LETTER Y', 122:'LATIN SMALL LETTER Z',
+      123:'LEFT CURLY BRACKET', 124:'VERTICAL LINE', 125:'RIGHT CURLY BRACKET',
+      126:'TILDE', 160:'NO-BREAK SPACE', 8212:'EM DASH', 8211:'EN DASH',
+      38:'AMPERSAND', 8216:'LEFT SINGLE QUOTATION MARK', 8217:'RIGHT SINGLE QUOTATION MARK',
+      8220:'LEFT DOUBLE QUOTATION MARK', 8221:'RIGHT DOUBLE QUOTATION MARK',
+      8230:'HORIZONTAL ELLIPSIS', 8364:'EURO SIGN', 10240:'CYRILLIC CAPITAL LETTER A',
+      1072:'CYRILLIC SMALL LETTER A', 1073:'CYRILLIC SMALL LETTER BE',
+      1074:'CYRILLIC SMALL LETTER VE', 1075:'CYRILLIC SMALL LETTER GHE',
+      1076:'CYRILLIC SMALL LETTER DE', 1077:'CYRILLIC SMALL LETTER IE',
+      1078:'CYRILLIC SMALL LETTER ZHE', 1079:'CYRILLIC SMALL LETTER ZE',
+      1080:'CYRILLIC SMALL LETTER I', 1081:'CYRILLIC SMALL LETTER SHORT I',
+      1082:'CYRILLIC SMALL LETTER KA', 1083:'CYRILLIC SMALL LETTER EL',
+      1084:'CYRILLIC SMALL LETTER EM', 1085:'CYRILLIC SMALL LETTER EN',
+      1086:'CYRILLIC SMALL LETTER O', 1087:'CYRILLIC SMALL LETTER PE',
+      1088:'CYRILLIC SMALL LETTER ER', 1089:'CYRILLIC SMALL LETTER ES',
+      1090:'CYRILLIC SMALL LETTER TE', 1091:'CYRILLIC SMALL LETTER U',
+      1092:'CYRILLIC SMALL LETTER EF', 1093:'CYRILLIC SMALL LETTER HA',
+      1094:'CYRILLIC SMALL LETTER TSE', 1095:'CYRILLIC SMALL LETTER SHA',
+      1096:'CYRILLIC SMALL LETTER SHCHA', 1097:'CYRILLIC SMALL LETTER HARD SIGN',
+      1098:'CYRILLIC SMALL LETTER YERU', 1099:'CYRILLIC SMALL LETTER YA'
+    };
+    if (commonNames[code]) name = commonNames[code];
+    else if (code >= 65 && code <= 90) name = 'LATIN CAPITAL LETTER ' + ch;
+    else if (code >= 97 && code <= 122) name = 'LATIN SMALL LETTER ' + ch;
+    else if (code >= 48 && code <= 57) name = 'DIGIT ' + ch;
+    else if (code === 10) name = 'LINE FEED';
+    else if (code === 9) name = 'TAB';
+    else if (code === 13) name = 'CARRIAGE RETURN';
+    else if (code === 0) name = 'NULL';
+  } catch(e) {}
+  
+  // Category
+  let cat = '';
+  try {
+    const s = ch.normalize('NFC');
+    if (ch === s && ch === ch.toUpperCase() && ch !== ch.toLowerCase()) {
+      // heuristic
+    }
+    // Use a simple heuristic based on code point ranges
+    if (code === 0) cat = 'Cc (Control)';
+    else if (code >= 9 && code <= 13) cat = 'Cc (Control)';
+    else if (code >= 32 && code <= 126) {
+      if (code === 32) cat = 'Zs (Space)';
+      else if (ch >= 'a' && ch <= 'z') cat = 'Ll (Lower case)';
+      else if (ch >= 'A' && ch <= 'Z') cat = 'Lu (Upper case)';
+      else if (ch >= '0' && ch <= '9') cat = 'Nd (Digit)';
+      else cat = 'P/S (Punct/Sym)';
+    }
+    else if (code >= 128 && code <= 255) cat = 'L (Letter)';
+    else if (code >= 0x400 && code <= 0x4FF) cat = 'L (Cyrillic)';
+    else if (code >= 0x3040 && code <= 0x30FF) cat = 'L (Japanese)';
+    else if (code >= 0x4E00 && code <= 0x9FFF) cat = 'L (CJK)';
+    else if (code >= 0x1F300 && code <= 0x1FAFF) cat = 'So (Symbol/Emoji)';
+    else if (code >= 0x2000 && code <= 0x206F) cat = 'Zs/Cf (Space/Format)';
+    else if (code >= 0xFE00 && code <= 0xFE0F) cat = 'Mn (Modifier)';
+    else cat = '—';
+  } catch(e) { cat = '—'; }
+  
+  // Escape sequences
+  const jsEsc = '\\u' + code.toString(16).toUpperCase().padStart(4, '0');
+  const htmlEntities = {38:'&amp;', 60:'&lt;', 62:'&gt;', 34:'&quot;', 39:'&#39;'};
+  const htmlEsc = htmlEntities[code] || ('&#' + code + ';');
+  const htmlDec = '&#' + code + ';';
+  
+  // Surrogate pair check
+  const isSurrogate = code >= 0xD800 && code <= 0xDFFF;
+  
+  return { ch, code, hex, dec, oct, bin, name, cat, jsEsc, htmlEsc, htmlDec, isSurrogate, len: ch.length };
+}
+
+function analyze() {
+  const raw = $('inp').value;
+  if (!raw) {
+    $('preview-card').style.display = 'none';
+    $('table-card').style.display = 'none';
+    $('multi-card').style.display = 'none';
+    $('st').textContent = '';
+    return;
+  }
+  
+  const chars = [...raw]; // proper unicode code points
+  if (chars.length === 1) {
+    const info = charInfo(chars[0]);
+    $('preview-card').style.display = 'block';
+    $('preview').textContent = info.ch;
+    $('preview').className = 'char-preview';
+    
+    const tbl = $('tbl');
+    const rows = [
+      ['Символ', info.ch],
+      ['Код (hex)', info.hex],
+      ['Код (dec)', info.dec],
+      ['Код (oct)', info.oct],
+      ['Код (bin)', info.bin],
+      ['Имя', info.name || '—'],
+      ['Категория', info.cat],
+      ['JS escape', info.jsEsc],
+      ['HTML hex', info.htmlEsc],
+      ['HTML dec', info.htmlDec],
+      ['Суррогатная пара', info.isSurrogate ? 'да' : 'нет'],
+      ['Длина (JS)', info.len]
+    ];
+    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); tbl.innerHTML = rows.map(r => `<tr><th>${r[0]}</th><td class="val">${esc(r[1])}</td></tr>`).join('');
+    $('table-card').style.display = 'block';
+    $('multi-card').style.display = 'none';
+    $('st').className = 'status ok';
+    $('st').textContent = '1 символ: ' + info.hex;
+  } else {
+    $('preview-card').style.display = 'none';
+    $('table-card').style.display = 'none';
+    $('multi-card').style.display = 'block';
+    const grid = $('grid');
+    grid.innerHTML = chars.map(ch => {
+      const info = charInfo(ch);
+      const display = (info.code < 32 || info.code === 127) ? '?' : info.ch;
+      return `<div class="char-cell"><div class="ch">${display}</div><div class="info">${info.hex}<br>${info.name || info.cat}</div></div>`;
+    }).join('');
+    $('st').className = 'status ok';
+    $('st').textContent = chars.length + ' символов';
+  }
+}
+
+function copyResult() {
+  const raw = $('inp').value;
+  if (!raw) return;
+  const chars = [...raw];
+  if (chars.length === 1) {
+    const info = charInfo(chars[0]);
+    const text = [
+      `Символ: ${info.ch}`,
+      `Код: ${info.hex} (${info.dec})`,
+      `Имя: ${info.name || '—'}`,
+      `Категория: ${info.cat}`,
+      `JS: ${info.jsEsc}`,
+      `HTML: ${info.htmlEsc}`,
+      `HTML dec: ${info.htmlDec}`
+    ].join('\n');
+    navigator.clipboard.writeText(text).then(() => {
+      $('copy').textContent = 'Скопировано';
+      setTimeout(() => $('copy').textContent = 'Копировать', 1200);
+    });
+  } else {
+    const lines = chars.map(ch => {
+      const info = charInfo(ch);
+      return `${info.ch}\t${info.hex}\t${info.name || info.cat}`;
+    }).join('\n');
+    navigator.clipboard.writeText(lines).then(() => {
+      $('copy').textContent = 'Скопировано';
+      setTimeout(() => $('copy').textContent = 'Копировать', 1200);
+    });
+  }
+}
+
+$('go').onclick = analyze;
+$('clear').onclick = () => {
+  $('inp').value = '';
+  analyze();
+  $('inp').focus();
+};
+$('copy').onclick = copyResult;
+$('inp').addEventListener('input', () => {
+  // Live update for single char
+  if ($('inp').value.length <= 1) analyze();
+});
+$('inp').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); analyze(); }
+});
+</script>
+</body>
+</html>
