@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CSV to MD — CSV в Markdown-таблицу</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --warn:#ffb454; --err:#ff5c77; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:22px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:18px; margin-bottom:14px; }
+label { display:block; font-size:13px; color:var(--mut); margin-bottom:6px; }
+textarea { width:100%; padding:10px 12px; background:#11141a; border:1px solid #262a33; border-radius:8px; color:var(--fg); font-size:13px; font-family:monospace; resize:vertical; min-height:120px; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.chk { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:13px; color:var(--fg); }
+.chk input { width:auto; }
+.result { margin-top:16px; padding:14px; background:#11141a; border-radius:8px; font-size:13px; line-height:1.6; min-height:40px; white-space:pre-wrap; font-family:monospace; max-height:340px; overflow:auto; }
+.status { font-size:12px; color:var(--mut); margin-top:8px; }
+.status.ok { color:var(--ok); }
+.status.err { color:var(--err); }
+.btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+button { padding:8px 14px; background:var(--acc); border:none; border-radius:8px; color:#fff; font-size:13px; cursor:pointer; font-family:inherit; }
+button:hover { opacity:.85; }
+button.sec { background:#262a33; color:var(--fg); }
+button.dl { background:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CSV → Markdown</h1>
+  <p class="sub">CSV → Markdown-таблица</p>
+  <div class="card">
+    <label>CSV текст</label>
+    <textarea id="csv" placeholder="name,age,city&#10;Alice,30,Paris&#10;Bob,25,Rome&#10;Carol,35,Lyon"></textarea>
+    <label class="chk"><input type="checkbox" id="hasHeader" checked> Первая строка — заголовок</label>
+    <label class="chk"><input type="checkbox" id="pipeSafe"> Экранировать | в значениях</label>
+    <div class="result" id="result">Вставьте CSV</div>
+    <div class="btns">
+      <button onclick="convert()">Конвертировать</button>
+      <button class="dl" onclick="download()">⬇ Скачать .md</button>
+      <button class="sec" onclick="copyOut()">Копировать</button>
+      <button class="sec" onclick="clearAll()">Clear</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+<script>
+let outText='';
+function parseCsv(line){
+  const out=[]; let cur=''; let inQ=false;
+  for(let i=0;i<line.length;i++){
+    const c=line[i];
+    if(inQ){
+      if(c==='\"'){ if(line[i+1]==='\"'){cur+='\"';i++;} else inQ=false; }
+      else cur+=c;
+    } else {
+      if(c==='\"') inQ=true;
+      else if(c===','){out.push(cur);cur='';}
+      else cur+=c;
+    }
+  }
+  out.push(cur);
+  return out;
+}
+function mdCell(v){
+  let s=String(v??'').trim();
+  if(document.getElementById('pipeSafe').checked) s=s.replace(/\|/g,'\\|');
+  return s;
+}
+function convert(){
+  const t=document.getElementById('csv').value;
+  const lines=t.split(/\r?\n/).filter(l=>l.trim()!=='');
+  const status=document.getElementById('status');
+  const res=document.getElementById('result');
+  if(!lines.length){ outText=''; res.textContent=''; status.textContent='Пусто'; status.className='status err'; return; }
+  const useHeader=document.getElementById('hasHeader').checked;
+  const hIdx=useHeader?0:1;
+  const header=lines[hIdx]?parseCsv(lines[hIdx]):[];
+  const nCols=header.length;
+  const dataLines=useHeader?lines.slice(1):lines;
+  const rows=dataLines.map(l=>parseCsv(l));
+  const out=[];
+  if(useHeader && header.length){
+    out.push('| '+header.map(mdCell).join(' | ')+' |');
+  }
+  out.push('|'+header.map(()=>'---').join('|')+'|');
+  for(const r of rows){
+    const cells=r.slice(0,nCols).map(mdCell);
+    while(cells.length<nCols) cells.push('');
+    out.push('| '+cells.join(' | ')+' |');
+  }
+  outText=out.join('\n');
+  res.textContent=outText;
+  status.textContent='Строк: '+rows.length+' · колонок: '+nCols;
+  status.className='status ok';
+}
+function download(){
+  if(!outText){ document.getElementById('status').textContent='Сначала конвертируйте'; document.getElementById('status').className='status err'; return; }
+  const b=new Blob([outText],{type:'text/markdown'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='table.md'; a.click(); URL.revokeObjectURL(a.href);
+}
+function copyOut(){
+  if(!outText){ document.getElementById('status').textContent='Нечего копировать'; document.getElementById('status').className='status err'; return; }
+  navigator.clipboard.writeText(outText).then(()=>{ const s=document.getElementById('status'); s.textContent='Скопировано'; s.className='status ok'; });
+}
+function clearAll(){
+  document.getElementById('csv').value=''; outText='';
+  document.getElementById('result').textContent='Вставьте CSV';
+  document.getElementById('status').textContent='';
+}
+</script>
+</body>
+</html>
