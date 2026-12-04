@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hex → RGB / RGBA</title>
+<style>
+:root{--bg:#0f1115;--panel:#181b22;--accent:#4f8cff;--text:#e8eaf0;--muted:#8b91a0;--line:#2a2f3a;--ok:#3fb96b;--err:#e5484d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:24px 16px 48px}
+.wrap{max-width:680px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+p.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>*{flex:1;min-width:140px}
+input[type=text],input[type=number],input[type=color],select{width:100%;background:#0d0f13;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:10px 12px;font:inherit}
+input[type=color]{height:44px;padding:4px;cursor:pointer}
+input:focus,select:focus{outline:none;border-color:var(--accent)}
+textarea{width:100%;background:#0d0f13;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:12px;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+textarea:focus{outline:none;border-color:var(--accent)}
+button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px 16px;font:inherit;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+button.ghost:hover{border-color:var(--accent);filter:none}
+.out{background:#0d0f13;border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.7 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto;min-height:44px}
+.out .err{color:var(--err)}
+.out .ok{color:var(--ok)}
+table{width:100%;border-collapse:collapse;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-weight:600}
+tr:last-child td{border-bottom:none}
+.swatch{display:inline-block;width:14px;height:14px;border-radius:3px;vertical-align:middle;margin-right:8px;border:1px solid rgba(255,255,255,.2)}
+.copy-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ok);color:#fff;padding:8px 18px;border-radius:20px;opacity:0;transition:all .25s;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Hex → RGB / RGBA</h1>
+  <p class="sub">Single hex to rgb/rgba, or a batch of hexes (comma/space/newline separated) to a table + CSS. 0 deps.</p>
+
+  <div class="card">
+    <div class="row">
+      <div>
+        <label>Hex color</label>
+        <input type="text" id="hexIn" placeholder="#ff8800" value="#ff8800">
+      </div>
+      <div>
+        <label>Pick</label>
+        <input type="color" id="pickIn" value="#ff8800">
+      </div>
+      <div>
+        <label>Alpha (0–1, empty = 1)</label>
+        <input type="number" id="alphaIn" min="0" max="1" step="0.05" placeholder="1">
+      </div>
+    </div>
+    <div class="copy-row">
+      <button id="copyRgb">Copy RGB</button>
+      <button id="copyRgba" class="ghost">Copy RGBA</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>Batch — paste hexes (comma, space or newline separated)</label>
+    <textarea id="batchIn" rows="4" placeholder="#111111, #ff8800&#10;#00ff00 #0000ff"></textarea>
+    <div class="copy-row">
+      <button id="convertBtn">Convert</button>
+      <button id="clearBtn" class="ghost">Clear</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>Result</label>
+    <div class="out" id="out">—</div>
+    <div class="copy-row">
+      <button id="copyOut">Copy</button>
+      <button id="cssOut" class="ghost">Copy as CSS vars</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast">Copied</div>
+<script>
+const $=id=>document.getElementById(id);
+const toastEl=$('toast');let toastT;
+function toast(msg){toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('show'),1500);}
+function copy(text,msg){
+  const done=()=>toast(msg||'Copied');
+  const fail=()=>toast('Copy failed');
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done,fail);}
+  else{
+    const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy')?done():fail();}catch(e){fail();}
+    document.body.removeChild(ta);
+  }
+}
+function parseHex(s){
+  s=String(s||'').trim().replace(/^#/,'');
+  if(!s)return null;
+  if(!/^[0-9a-f]{3}$|^[0-9a-f]{4}$|^[0-9a-f]{6}$|^[0-9a-f]{8}$/i.test(s))return null;
+  if(s.length===3||s.length===4){s=s.split('').map(c=>c+c).join('');}
+  if(s.length===4){
+    return {r:parseInt(s.slice(0,2),16),g:parseInt(s.slice(2,4),16),b:parseInt(s.slice(4,6),16),a:Math.round(parseInt(s.slice(6,8),16)/255*100)/100};
+  }
+  const out={r:parseInt(s.slice(0,2),16),g:parseInt(s.slice(2,4),16),b:parseInt(s.slice(4,6),16),a:1};
+  if(s.length===8)out.a=Math.round(parseInt(s.slice(6,8),16)/255*100)/100;
+  return out;
+}
+function rgbStr(c){return `rgb(${c.r}, ${c.g}, ${c.b})`;}
+function rgbaStr(c){return c.a===1?rgbStr(c):`rgba(${c.r}, ${c.g}, ${c.b}, ${c.a})`;}
+
+const out=$('out');
+let lastRows=[];
+
+function convertSingle(){
+  const raw=$('hexIn').value;
+  const c=parseHex(raw);
+  if(!c){out.innerHTML='<span class="err">Invalid hex: '+raw.replace(/</g,'&lt;')+'</span>';lastRows=[];return;}
+  let a=parseFloat($('alphaIn').value);
+  if(!isNaN(a))c.a=Math.min(1,Math.max(0,a));
+  $('pickIn').value='#'+[c.r,c.g,c.b].map(v=>v.toString(16).padStart(2,'0')).join('');
+  out.textContent=rgbStr(c)+'\n'+rgbaStr(c);
+  lastRows=[{hex:raw.toLowerCase().replace(/^#/,'#'),c}];
+}
+
+function slugify(hex){
+  return 'c-'+String(hex).replace(/^#/,'').replace(/[^0-9a-f]/gi,'');
+}
+
+function convertBatch(){
+  const text=$('batchIn').value;
+  if(!text.trim()){out.textContent='—';lastRows=[];return;}
+  const parts=text.split(/[\s,;]+/).filter(Boolean);
+  const rows=[];const bad=[];
+  for(const p of parts){
+    const c=parseHex(p);
+    if(c)rows.push({hex:p.toLowerCase().replace(/^#/,'#'),c});
+    else bad.push(p);
+  }
+  let html='';
+  if(rows.length){
+    html+='<table><tr><th></th><th>HEX</th><th>RGB</th><th>RGBA</th></tr>';
+    for(const r of rows){
+      html+='<tr><td><span class="swatch" style="background:'+r.hex+'"></span></td><td>'+r.hex+'</td><td>'+rgbStr(r.c)+'</td><td>'+rgbaStr(r.c)+'</td></tr>';
+    }
+    html+='</table>';
+  }
+  if(bad.length)html+='<div class="err">Invalid: '+bad.join(', ').replace(/</g,'&lt;')+'</div>';
+  if(!rows.length&&!bad.length)html='—';
+  out.innerHTML=html;
+  lastRows=rows;
+}
+
+$('hexIn').addEventListener('input',convertSingle);
+$('pickIn').addEventListener('input',()=>{$('hexIn').value=$('pickIn').value;convertSingle();});
+$('alphaIn').addEventListener('input',convertSingle);
+$('convertBtn').addEventListener('click',convertBatch);
+$('clearBtn').addEventListener('click',()=>{$('batchIn').value='';out.textContent='—';lastRows=[];});
+$('copyRgb').addEventListener('click',()=>{
+  const c=parseHex($('hexIn').value);
+  if(!c){toast('Invalid hex');return;}
+  let a=parseFloat($('alphaIn').value);if(!isNaN(a))c.a=Math.min(1,Math.max(0,a));
+  copy(rgbStr(c),'RGB copied');
+});
+$('copyRgba').addEventListener('click',()=>{
+  const c=parseHex($('hexIn').value);
+  if(!c){toast('Invalid hex');return;}
+  let a=parseFloat($('alphaIn').value);if(!isNaN(a))c.a=Math.min(1,Math.max(0,a));
+  copy(rgbaStr(c),'RGBA copied');
+});
+$('copyOut').addEventListener('click',()=>{
+  if(!lastRows.length){toast('Nothing to copy');return;}
+  const text=lastRows.map(r=>r.hex+'  '+rgbStr(r.c)+'  '+rgbaStr(r.c)).join('\n');
+  copy(text,'Copied');
+});
+$('cssOut').addEventListener('click',()=>{
+  if(!lastRows.length){toast('Nothing to copy');return;}
+  const vars=lastRows.map(r=>'--'+slugify(r.hex)+': '+rgbaStr(r.c)+';').join('\n');
+  copy(vars,'CSS vars copied');
+});
+
+convertSingle();
+</script>
+</body>
+</html>
