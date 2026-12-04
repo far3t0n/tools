@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Reverse — перевернуть текст</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:110px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:380px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre-wrap; word-break:break-word; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+.seg { display:flex; gap:0; border:1px solid #2c313c; border-radius:8px; overflow:hidden; }
+.seg button { border:none; background:transparent; color:var(--mut); border-radius:0; padding:8px 14px; font-size:13px; }
+.seg button.on { background:var(--acc); color:#fff; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Text Reverse</h1>
+  <p class="sub">Перевернуть текст: по символам, по словам, по строкам.</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="Вставь текст — перевернём…" spellcheck="false">Hello world
+second line here
+third line test</textarea>
+    <div class="row">
+      <div class="seg" id="seg">
+        <button data-mode="chars" class="on">Символы</button>
+        <button data-mode="words">Слова</button>
+        <button data-mode="lines">Строки</button>
+      </div>
+    </div>
+    <div class="row">
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="dl" disabled>Скачать .txt</button>
+      <button class="ghost" id="swap">Поменять местами</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin:0">
+      <h3 style="margin:0; font-size:14px; color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <pre id="out" style="margin-top:10px">—</pre>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), out = $('out'), status = $('status'), stats = $('stats');
+let mode = 'chars';
+let result = '';
+
+function reverse(text) {
+  switch (mode) {
+    case 'chars':
+      // reverse characters (grapheme-ish via Array.from to be codepoint-safe)
+      return Array.from(text).reverse().join('');
+    case 'words':
+      // reverse word order on each line, keep line structure
+      return text.split('\n').map(line => {
+        const m = line.match(/^\s*(.*)$/);
+        const lead = m && m[1] !== undefined ? '' : '';
+        const ws = line.match(/^\s*/)[0];
+        const body = line.slice(ws.length);
+        const words = body.split(/\s+/).filter(Boolean);
+        return ws + words.reverse().join(' ');
+      }).join('\n');
+    case 'lines':
+      return text.split('\n').reverse().join('\n');
+  }
+  return text;
+}
+
+function render() {
+  const text = inp.value;
+  if (!text) {
+    out.textContent = '—';
+    stats.textContent = '';
+    status.textContent = '';
+    status.className = 'status';
+    $('copy').disabled = true;
+    $('dl').disabled = true;
+    result = '';
+    return;
+  }
+  result = reverse(text);
+  out.textContent = result;
+  status.className = 'status ok';
+  status.textContent = '';
+  const lines = text.split('\n').length;
+  const words = text.split(/\s+/).filter(Boolean).length;
+  stats.textContent = result.length + ' символов · ' + words + ' слов · ' + lines + ' строк';
+  $('copy').disabled = false;
+  $('dl').disabled = false;
+}
+
+// segmented control
+$('seg').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-mode]');
+  if (!btn) return;
+  mode = btn.dataset.mode;
+  [...$('seg').children].forEach(b => b.classList.toggle('on', b === btn));
+  render();
+});
+
+inp.addEventListener('input', render);
+
+$('copy').onclick = async () => {
+  if (!result) return;
+  try {
+    await navigator.clipboard.writeText(result);
+    status.textContent = 'скопировано';
+    status.className = 'status ok';
+  } catch (e) {
+    status.textContent = 'не удалось скопировать';
+    status.className = 'status bad';
+  }
+};
+
+$('dl').onclick = () => {
+  if (!result) return;
+  const blob = new Blob([result], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'text-reverse.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+$('swap').onclick = () => {
+  inp.value = result;
+  render();
+};
+
+$('clear').onclick = () => {
+  inp.value = '';
+  render();
+  inp.focus();
+};
+
+render();
+</script>
+</body>
+</html>
