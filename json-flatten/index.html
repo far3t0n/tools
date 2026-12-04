@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSON Flatten — разбить JSON в плоский</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --warn:#ffb454; --err:#ff5c77; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:720px; margin:0 auto; }
+h1 { font-size:22px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:18px; margin-bottom:14px; }
+label { display:block; font-size:13px; color:var(--mut); margin-bottom:6px; }
+textarea { width:100%; min-height:160px; padding:12px; background:#11141a; border:1px solid #262a33; border-radius:8px; color:var(--fg); font-size:14px; font-family:ui-monospace,Menlo,Consolas,monospace; resize:vertical; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.chk { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:13px; color:var(--fg); }
+.chk input { width:auto; }
+.btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+button { padding:8px 14px; background:var(--acc); border:none; border-radius:8px; color:#fff; font-size:13px; cursor:pointer; font-family:inherit; }
+button:hover { opacity:.85; }
+button.sec { background:#262a33; color:var(--fg); }
+.status { font-size:12px; color:var(--mut); margin-top:8px; }
+.status.ok { color:var(--ok); }
+.status.err { color:var(--err); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>JSON Flatten</h1>
+  <p class="sub">Вложенный JSON → плоский: a.b.c, массивы — a.0.b. Live</p>
+  <div class="card">
+    <label>JSON</label>
+    <textarea id="in" placeholder='{&#10;  "user": { "name": "Иван", "tags": ["a", "b"] },&#10;  "id": 42&#10;}'></textarea>
+    <label class="chk"><input type="checkbox" id="noArrays"> Не раскрывать массивы (a.0.b → a.b)</label>
+    <label class="chk"><input type="checkbox" id="nulls" checked> Включать null-значения</label>
+    <div class="btns">
+      <button class="sec" onclick="copyOut()">Копировать</button>
+      <button class="sec" onclick="dl()">Скачать .json</button>
+      <button class="sec" onclick="clearAll()">Clear</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+  <div class="card">
+    <label>Результат</label>
+    <textarea id="out" readonly placeholder="…"></textarea>
+  </div>
+</div>
+<script>
+let lastOut='';
+function flatten(v,prefix,noArrays){
+  let out={};
+  if(v!==null && typeof v==='object' && !Array.isArray(v)){
+    for(const k of Object.keys(v)){
+      const key=prefix? prefix+'.'+k : k;
+      const val=v[k];
+      if(val!==null && typeof val==='object'){
+        out=Object.assign(out, flatten(val,key,noArrays));
+      } else {
+        out[key]=val;
+      }
+    }
+  } else if(Array.isArray(v)){
+    if(noArrays){
+      // treat array as single value
+      out[prefix]=v;
+    } else {
+      v.forEach((item,i)=>{
+        const key=prefix+'.'+i;
+        if(item!==null && typeof item==='object'){
+          out=Object.assign(out, flatten(item,key,noArrays));
+        } else {
+          out[key]=item;
+        }
+      });
+    }
+  } else {
+    out[prefix]=v;
+  }
+  return out;
+}
+function run(){
+  const t=document.getElementById('in').value;
+  const noArrays=document.getElementById('noArrays').checked;
+  const st=document.getElementById('status');
+  if(!t.trim()){ document.getElementById('out').value=''; lastOut=''; st.textContent=''; st.className='status'; return; }
+  let data;
+  try { data=JSON.parse(t); }
+  catch(e){ st.textContent='Ошибка JSON: '+e.message; st.className='status err'; document.getElementById('out').value=''; lastOut=''; return; }
+  let flat;
+  if(data!==null && typeof data==='object' && !Array.isArray(data)){
+    flat=flatten(data,'',noArrays);
+  } else if(Array.isArray(data)){
+    // top-level array: keys are 0,1,...
+    flat={};
+    data.forEach((item,i)=>{
+      if(item!==null && typeof item==='object'){
+        flat=Object.assign(flat, flatten(item,String(i),noArrays));
+      } else {
+        flat[String(i)]=item;
+      }
+    });
+  } else {
+    flat={'value':data};
+  }
+  const keys=Object.keys(flat);
+  if(!document.getElementById('nulls').checked){
+    for(const k of keys) if(flat[k]===null) delete flat[k];
+  }
+  lastOut=JSON.stringify(flat,null,2);
+  document.getElementById('out').value=lastOut;
+  st.textContent=Object.keys(flat).length+' ключей';
+  st.className='status ok';
+}
+function copyOut(){
+  if(!lastOut) return;
+  navigator.clipboard.writeText(lastOut).then(()=>{ const s=document.getElementById('status'); s.textContent='Скопировано'; s.className='status ok'; });
+}
+function dl(){
+  if(!lastOut) return;
+  const b=new Blob([lastOut],{type:'application/json'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(b); a.download='flat.json'; a.click();
+  URL.revokeObjectURL(a.href);
+}
+function clearAll(){
+  document.getElementById('in').value='';
+  document.getElementById('out').value='';
+  lastOut='';
+  const s=document.getElementById('status'); s.textContent=''; s.className='status';
+}
+document.getElementById('in').addEventListener('input',run);
+document.getElementById('noArrays').addEventListener('change',run);
+document.getElementById('nulls').addEventListener('change',run);
+run();
+</script>
+</body>
+</html>
