@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Num Compare — сравнить два числа</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --warn:#ffb454; --err:#ff5c77; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:720px; margin:0 auto; }
+h1 { font-size:22px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:18px; margin-bottom:14px; }
+label { display:block; font-size:13px; color:var(--mut); margin-bottom:6px; }
+input[type=text] { width:100%; padding:10px 12px; background:#11141a; border:1px solid #262a33; border-radius:8px; color:var(--fg); font-size:16px; font-family:inherit; }
+input[type=text]:focus { outline:none; border-color:var(--acc); }
+.row { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.result { margin-top:16px; padding:14px; background:#11141a; border-radius:8px; font-size:15px; line-height:1.7; min-height:40px; }
+.result .op { font-size:20px; font-weight:700; }
+.result .gt { color:var(--acc); }
+.result .lt { color:var(--warn); }
+.result .eq { color:var(--ok); }
+.result .diff { color:var(--mut); font-size:13px; }
+.status { font-size:12px; color:var(--mut); margin-top:8px; }
+.status.ok { color:var(--ok); }
+.status.err { color:var(--err); }
+.btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+button { padding:8px 14px; background:var(--acc); border:none; border-radius:8px; color:#fff; font-size:13px; cursor:pointer; font-family:inherit; }
+button:hover { opacity:.85; }
+button.sec { background:#262a33; color:var(--fg); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Num Compare</h1>
+  <p class="sub">Сравнить два числа: &gt;, &lt;, =, разница, процент</p>
+  <div class="card">
+    <div class="row">
+      <div>
+        <label>Число A</label>
+        <input type="text" id="a" placeholder="42">
+      </div>
+      <div>
+        <label>Число B</label>
+        <input type="text" id="b" placeholder="7">
+      </div>
+    </div>
+    <div class="result" id="result">Введите два числа</div>
+    <div class="btns">
+      <button onclick="compare()">Сравнить</button>
+      <button class="sec" onclick="swap()">⇄ Swap</button>
+      <button class="sec" onclick="clearAll()">Clear</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+<script>
+function parseNum(s){
+  s=s.trim().replace(/\s/g,'');
+  if(s==='') return null;
+  // Handle comma as decimal separator
+  if(s.includes(',') && !s.includes('.')){ s=s.replace(/,/g,'.'); }
+  const n=Number(s);
+  return isFinite(n)?n:null;
+}
+function fmt(n){
+  if(Number.isInteger(n)) return String(n);
+  return String(parseFloat(n.toPrecision(12)));
+}
+function compare(){
+  const aRaw=document.getElementById('a').value;
+  const bRaw=document.getElementById('b').value;
+  const a=parseNum(aRaw), b=parseNum(bRaw);
+  const res=document.getElementById('result');
+  const st=document.getElementById('status');
+  if(a===null||b===null){
+    res.innerHTML='Введите два числа';
+    st.textContent='Ошибка: не число'; st.className='status err';
+    return;
+  }
+  let html='';
+  const diff=a-b;
+  if(a>b){
+    html='<span class="op gt">A &gt; B</span><br><span class="diff">'+fmt(a)+' &gt; '+fmt(b)+'</span>';
+  } else if(a<b){
+    html='<span class="op lt">A &lt; B</span><br><span class="diff">'+fmt(a)+' &lt; '+fmt(b)+'</span>';
+  } else {
+    html='<span class="op eq">A = B</span><br><span class="diff">'+fmt(a)+' = '+fmt(b)+'</span>';
+  }
+  html+='<br><span class="diff">Разница: '+fmt(diff)+' (|'+fmt(Math.abs(diff))+')</span>';
+  // Percentage: A is X% of B
+  if(b!==0){
+    const pct=(a/b)*100;
+    html+='<br><span class="diff">A = '+fmt(pct)+'% от B</span>';
+  }
+  if(a!==0){
+    const pctB=(b/a)*100;
+    html+='<br><span class="diff">B = '+fmt(pctB)+'% от A</span>';
+  }
+  res.innerHTML=html;
+  st.textContent='OK'; st.className='status ok';
+}
+function swap(){
+  const a=document.getElementById('a'), b=document.getElementById('b');
+  const t=a.value; a.value=b.value; b.value=t;
+  compare();
+}
+function clearAll(){
+  document.getElementById('a').value='';
+  document.getElementById('b').value='';
+  document.getElementById('result').innerHTML='Введите два числа';
+  document.getElementById('status').textContent='';
+}
+document.getElementById('a').addEventListener('input',compare);
+document.getElementById('b').addEventListener('input',compare);
+document.getElementById('a').addEventListener('keydown',e=>{if(e.key==='Enter')compare();});
+document.getElementById('b').addEventListener('keydown',e=>{if(e.key==='Enter')compare();});
+</script>
+</body>
+</html>
