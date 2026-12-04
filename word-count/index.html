@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Word Count — счётчик слов</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --warn:#ffb454; --err:#ff5c77; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:720px; margin:0 auto; }
+h1 { font-size:22px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:18px; margin-bottom:14px; }
+label { display:block; font-size:13px; color:var(--mut); margin-bottom:6px; }
+textarea { width:100%; min-height:160px; padding:12px; background:#11141a; border:1px solid #262a33; border-radius:8px; color:var(--fg); font-size:14px; font-family:inherit; resize:vertical; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.chk { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:13px; color:var(--fg); }
+.chk input { width:auto; }
+.stats { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:10px; margin-top:14px; }
+.stat { background:#11141a; border-radius:8px; padding:12px 14px; }
+.stat .n { font-size:22px; font-weight:600; color:var(--acc); }
+.stat .l { font-size:11px; color:var(--mut); margin-top:2px; text-transform:uppercase; letter-spacing:.5px; }
+.btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+button { padding:8px 14px; background:var(--acc); border:none; border-radius:8px; color:#fff; font-size:13px; cursor:pointer; font-family:inherit; }
+button:hover { opacity:.85; }
+button.sec { background:#262a33; color:var(--fg); }
+.status { font-size:12px; color:var(--mut); margin-top:8px; }
+.status.ok { color:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Word Count</h1>
+  <p class="sub">Слова, уникальные, средний размер — live. Вкл/выкл цифры и пунктуация</p>
+  <div class="card">
+    <label>Текст</label>
+    <textarea id="in" placeholder="Вставьте текст…"></textarea>
+    <label class="chk"><input type="checkbox" id="noDigits"> Не считать строки с цифрами</label>
+    <label class="chk"><input type="checkbox" id="noPunct"> Убрать пунктуацию перед подсчётом</label>
+    <div class="stats" id="stats"></div>
+    <div class="btns">
+      <button class="sec" onclick="copyStats()">Копировать</button>
+      <button class="sec" onclick="document.getElementById('in').value='';count();">Clear</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+<script>
+let lastStats='';
+function count(){
+  const t=document.getElementById('in').value;
+  const noDigits=document.getElementById('noDigits').checked;
+  const noPunct=document.getElementById('noPunct').checked;
+  let words=[];
+  if(t.trim()){
+    let lines=t.split('\n');
+    if(noDigits) lines=lines.filter(l=>!/\d/.test(l));
+    let s=lines.join('\n');
+    if(noPunct) s=s.replace(/[.,;:!?()"'«»“”‘’\-\[\]{}\\/|@#$%^&*+=~`]/g,' ');
+    words=s.split(/[\s\u00A0]+/).filter(w=>w.length>0);
+  }
+  const total=words.length;
+  const uniq=new Set(words).size;
+  const chars=t.length;
+  const charsNoWs=t.replace(/\s/g,'').length;
+  const lines=t? t.split('\n').length : 0;
+  const avg=total? (words.reduce((a,w)=>a+w.length,0)/total).toFixed(1) : '0';
+  const sentences=(t.match(/[^.!?…\n]+[.!?…]+/g)||[]).length;
+  const s=[
+    ['Слов',total],
+    ['Уникальных',uniq],
+    ['Средний размер',avg],
+    ['Знаков',chars],
+    ['Без пробелов',charsNoWs],
+    ['Строк',lines],
+    ['Предложений',sentences]
+  ];
+  document.getElementById('stats').innerHTML=s.map(([l,n])=>'<div class="stat"><div class="n">'+n+'</div><div class="l">'+l+'</div></div>').join('');
+  lastStats=s.map(([l,n])=>l+': '+n).join('\n');
+  const st=document.getElementById('status');
+  st.textContent=total? 'OK' : '';
+  st.className='status ok';
+}
+function copyStats(){
+  if(!lastStats){ return; }
+  navigator.clipboard.writeText(lastStats).then(()=>{ const s=document.getElementById('status'); s.textContent='Скопировано'; s.className='status ok'; });
+}
+document.getElementById('in').addEventListener('input',count);
+document.getElementById('noDigits').addEventListener('change',count);
+document.getElementById('noPunct').addEventListener('change',count);
+count();
+</script>
+</body>
+</html>
