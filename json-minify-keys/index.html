@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSON Minify Keys</title>
+<style>
+:root{--bg:#0f1115;--panel:#181c24;--text:#e6e9ef;--muted:#8b93a3;--accent:#4f8cff;--ok:#3fb96f;--warn:#e0a83b;--border:#2a3040}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);padding:24px 16px}
+.wrap{max-width:860px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px}
+textarea{width:100%;min-height:100px;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font:14px/1.5 monospace;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:12px}
+label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+button{background:var(--accent);border:none;color:#fff;padding:8px 16px;border-radius:8px;font-size:14px;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+button.sec{background:#2a3040}
+.output{font:13px/1.5 monospace;background:#10141b;border:1px solid var(--border);border-radius:8px;padding:12px;min-height:44px;white-space:pre-wrap;word-break:break-word;color:var(--ok)}
+.legend{font:13px/1.8 monospace;background:#10141b;border:1px solid var(--border);border-radius:8px;padding:12px;min-height:32px;white-space:pre-wrap;word-break:break-word;color:var(--text)}
+.stat{color:var(--muted);font-size:13px;margin-top:8px}
+.stat b{color:var(--text)}
+.err{color:var(--warn)}
+.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center}
+.copy-ok{color:var(--ok);font-size:13px}
+h2{font-size:15px;margin:16px 0 6px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>JSON Minify Keys</h1>
+<p class="sub">JSON → minify + короткие ключи (a, b, c… + легенда). Уменьшает размер, ключи заменяются на буквы, легенда выдаётся отдельно.</p>
+
+<div class="panel">
+<textarea id="src" placeholder='{"user":{"name":"Иван","age":30},"items":[1,2,3]}'></textarea>
+<div class="row">
+<label><input type="checkbox" id="nested" checked> рекурсивно (вложенные ключи)</label>
+<label><input type="checkbox" id="legend-inline" checked> легенда рядом с результатом</label>
+</div>
+<div class="btns">
+<button id="go">Minify</button>
+<button class="sec" id="copy">Копировать</button>
+<button class="sec" id="copylegend">Копировать легенду</button>
+<button class="sec" id="dl">Скачать .json</button>
+<button class="sec" id="clear">Очистить</button>
+<span class="copy-ok" id="msg"></span>
+</div>
+<h2>Результат</h2>
+<div class="output" id="out"></div>
+<h2>Легенда</h2>
+<div class="legend" id="leg"></div>
+<div class="stat" id="stat"></div>
+</div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+
+function letter(n){
+  // a, b, c, …, z, aa, ab, …
+  let s='';
+  n++;
+  while(n>0){
+    n--;
+    s = String.fromCharCode(97 + (n%26)) + s;
+    n = Math.floor(n/26);
+  }
+  return s;
+}
+
+function shortKey(s){
+  // if key is already a single letter a-z, keep it (collision-safe: check later)
+  return s;
+}
+
+function minifyKeys(obj, recursive){
+  const map = new Map(); // original -> short
+  let counter = 0;
+  const usedShort = new Set();
+  
+  function assign(orig){
+    if(map.has(orig)) return map.get(orig);
+    // find a free letter
+    let s = letter(counter);
+    counter++;
+    // avoid collision with existing keys that are already single letters
+    while(usedShort.has(s)){
+      s = letter(counter);
+      counter++;
+    }
+    usedShort.add(s);
+    map.set(orig, s);
+    return s;
+  }
+  
+  // pre-scan: collect all keys so we can assign in order of appearance
+  const keys = [];
+  function collect(o){
+    if(o === null || typeof o !== 'object') return;
+    if(Array.isArray(o)){
+      o.forEach(collect);
+    } else {
+      for(const k of Object.keys(o)){
+        keys.push(k);
+        collect(o[k]);
+      }
+    }
+  }
+  collect(obj);
+  
+  // assign in order
+  for(const k of keys){
+    assign(k);
+  }
+  
+  function transform(o, depth){
+    if(o === null || typeof o !== 'object') return o;
+    if(Array.isArray(o)) return o.map(x => transform(x, depth+1));
+    const res = {};
+    for(const k of Object.keys(o)){
+      const sk = (recursive || depth === 0) ? map.get(k) : k;
+      res[sk] = transform(o[k], depth+1);
+    }
+    return res;
+  }
+  
+  return { result: transform(obj, 0), map };
+}
+
+function run(){
+  const src = $('src').value.trim();
+  if(!src){ $('out').textContent=''; $('leg').textContent=''; $('stat').textContent=''; return; }
+  let data;
+  try {
+    data = JSON.parse(src);
+  } catch(e){
+    $('out').classList.add('err');
+    $('out').textContent = 'Ошибка JSON: ' + e.message;
+    $('leg').textContent='';
+    $('stat').textContent='';
+    return;
+  }
+  $('out').classList.remove('err');
+  
+  const recursive = $('nested').checked;
+  const { result, map } = minifyKeys(data, recursive);
+  
+  const outStr = JSON.stringify(result);
+  const origStr = JSON.stringify(data);
+  
+  // legend: short -> original
+  const legendEntries = [...map.entries()].map(([orig, short]) => short + ' → ' + orig);
+  
+  $('out').textContent = outStr;
+  $('leg').textContent = legendEntries.join('\n');
+  
+  const saved = origStr.length - outStr.length;
+  const pct = origStr.length ? Math.round((saved / origStr.length) * 100) : 0;
+  $('stat').innerHTML = 'Размер: <b>' + origStr.length + '</b> → <b>' + outStr.length + '</b> (' + (pct>0?'−'+pct+'%':'0%') + ', сэкономлено ' + Math.max(0,saved) + ' байт) · Ключей: <b>' + map.size + '</b>';
+}
+
+$('go').onclick = run;
+$('src').oninput = run;
+
+$('copy').onclick = () => {
+  const t = $('out').textContent;
+  if(!t) return;
+  navigator.clipboard.writeText(t).then(()=>{ $('msg').textContent='Скопировано!'; setTimeout(()=>$('msg').textContent='',2000); });
+};
+$('copylegend').onclick = () => {
+  const t = $('leg').textContent;
+  if(!t) return;
+  navigator.clipboard.writeText(t).then(()=>{ $('msg').textContent='Легенда скопирована!'; setTimeout(()=>$('msg').textContent='',2000); });
+};
+$('dl').onclick = () => {
+  const t = $('out').textContent;
+  if(!t) return;
+  const blob = new Blob([t], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'minified.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+$('clear').onclick = () => {
+  $('src').value='';
+  $('out').textContent='';
+  $('leg').textContent='';
+  $('stat').textContent='';
+};
+</script>
+</body>
+</html>
