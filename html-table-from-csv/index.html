@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CSV → HTML-таблица</title>
+<style>
+:root{--bg:#0f1115;--panel:#181c24;--text:#e6e9ef;--muted:#8b93a3;--accent:#4f8cff;--ok:#3fb96f;--err:#e05d5d;--border:#2a3040}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);padding:24px 16px}
+.wrap{max-width:860px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px}
+textarea{width:100%;min-height:110px;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font:13px/1.5 monospace;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:12px}
+label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);cursor:pointer}
+select{background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:14px}
+table{border-collapse:collapse;width:100%;font:13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+th,td{padding:7px 12px;text-align:left;white-space:pre-wrap;word-break:break-word}
+.style-stripe th{background:#232a38}
+.style-stripe tr:nth-child(even) td{background:#141925}
+.style-solid th, .style-solid td{border:1px solid #2e3a52}
+.style-none th, .style-none td{border:none}
+.style-stripe td, .style-none td{border-bottom:1px solid #232a38}
+th{font-weight:600}
+.out{max-height:340px;overflow:auto;background:#10141b;border:1px solid var(--border);border-radius:8px;padding:12px}
+.out .empty{color:var(--muted);font-size:13px}
+pre.code{font:12px/1.5 monospace;background:#10141b;border:1px solid var(--border);border-radius:8px;padding:12px;max-height:200px;overflow:auto;white-space:pre-wrap;word-break:break-all;margin-top:12px;display:none}
+.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+button{background:var(--accent);border:none;color:#fff;padding:8px 16px;border-radius:8px;font-size:14px;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+button.sec{background:#2a3040}
+.msg{font-size:13px;align-self:center}
+.msg.ok{color:var(--ok)}
+.msg.err{color:var(--err)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>CSV → HTML-таблица</h1>
+<p class="sub">Вставь CSV — получи готовую HTML-таблицу с оформлением. Копируй разметку или скачай .html.</p>
+<div class="panel">
+<textarea id="src" placeholder="имя,возраст,город&#10;Иван,30,Москва&#10;Мария,25,Казань"></textarea>
+<div class="row">
+<label>разделитель
+<select id="sep">
+<option value="auto">авто</option>
+<option value=",">запятая</option>
+<option value=";">точка с запятой</option>
+<option value="	">таб</option>
+</select></label>
+<label>оформление
+<select id="style">
+<option value="stripe">полосы</option>
+<option value="solid">сетка</option>
+<option value="none">без рамок</option>
+</select></label>
+<label>копировать
+<select id="mode">
+<option value="table">только таблица</option>
+<option value="full">полный HTML</option>
+</select></label>
+<label>
+<input type="checkbox" id="head" checked> первая строка — заголовок
+</label>
+</div>
+<div class="out" id="out"><div class="empty">Заполни CSV — таблица появится тут</div></div>
+<pre class="code" id="code"></pre>
+<div class="btns">
+<button id="copy">Копировать HTML</button>
+<button class="sec" id="dl">Скачать .html</button>
+<button class="sec" id="showcode">Показать код</button>
+<span class="msg" id="msg"></span>
+</div>
+</div>
+</div>
+<script src="../tools-nav.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const src = $('src'), sep = $('sep'), styleSel = $('style'), mode = $('mode'), head = $('head');
+const out = $('out'), codeEl = $('code'), msg = $('msg');
+
+function setMsg(t, ok) { msg.textContent = t; msg.className = 'msg ' + (ok ? 'ok' : 'err'); }
+
+function detectSep(text) {
+  const first = (text.split('\n')[0] || '');
+  const counts = {',': (first.match(/,/g) || []).length, ';': (first.match(/;/g) || []).length, '\t': (first.match(/\t/g) || []).length};
+  let best = ',', bestN = -1;
+  for (const [s, n] of Object.entries(counts)) if (n > bestN) { best = s; bestN = n; }
+  return best;
+}
+
+// Парсинг CSV с учётом кавычек
+function parseCSV(text, d) {
+  const rows = [];
+  let row = [], cur = '', inQ = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQ) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { cur += '"'; i++; }
+        else inQ = false;
+      } else cur += c;
+    } else if (c === '"') inQ = true;
+    else if (c === d) { row.push(cur); cur = ''; }
+    else if (c === '\n') { row.push(cur); cur = ''; rows.push(row); row = []; }
+    else if (c === '\r') { /* skip */ }
+    else cur += c;
+  }
+  row.push(cur); rows.push(row);
+  // уберём пустой хвост
+  if (rows.length && rows[rows.length - 1].length === 1 && rows[rows.length - 1][0] === '') rows.pop();
+  return rows.filter(r => !(r.length === 1 && r[0].trim() === ''));
+}
+
+function esc(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+let lastHtml = '', lastFull = '';
+
+function buildTable(rows, d) {
+  const st = styleSel.value;
+  let body = '';
+  const rowsBody = head.checked ? rows.slice(1) : rows;
+  for (const r of rowsBody) {
+    body += '    <tr>' + r.map(c => '<td>' + esc(c) + '</td>').join('') + '</tr>\n';
+  }
+  let thead = '';
+  if (head.checked && rows.length > 1) {
+    thead = '  <thead>\n    <tr>' + rows[0].map(c => '<th>' + esc(c) + '</th>').join('') + '</tr>\n  </thead>\n';
+  }
+  const cls = ' class="style-' + st + '"';
+  const css = st === 'stripe'
+    ? 'table.style-stripe{border-collapse:collapse}table.style-stripe th{background:#232a38;padding:8px 12px;text-align:left}table.style-stripe tr:nth-child(even) td{background:#141925}table.style-stripe td{padding:8px 12px;border-bottom:1px solid #232a38}table.style-stripe th,table.style-stripe td{font:13px/1.5 sans-serif;color:#e6e9ef}'
+    : st === 'solid'
+    ? 'table.style-solid{border-collapse:collapse}table.style-solid th,table.style-solid td{border:1px solid #2e3a52;padding:8px 12px;text-align:left;font:13px/1.5 sans-serif;color:#e6e9ef}table.style-solid th{background:#232a38}'
+    : 'table.style-none{border-collapse:collapse}table.style-none th,table.style-none td{padding:8px 12px;text-align:left;border-bottom:1px solid #232a38;font:13px/1.5 sans-serif;color:#e6e9ef}';
+  lastHtml = '<table' + cls + '>\n' + thead + '  <tbody>\n' + body + '  </tbody>\n</table>';
+  lastFull = '<!DOCTYPE html>\n<html lang="ru">\n<head>\n<meta charset="UTF-8">\n<style>\n' + css + '\n</style>\n</head>\n<body>\n' + lastHtml + '\n</body>\n</html>';
+  return lastHtml;
+}
+
+function render() {
+  const text = src.value;
+  if (!text.trim()) {
+    out.innerHTML = '<div class="empty">Заполни CSV — таблица появится тут</div>';
+    codeEl.style.display = 'none'; lastHtml = lastFull = '';
+    return;
+  }
+  const d = sep.value === 'auto' ? detectSep(text) : sep.value;
+  const rows = parseCSV(text, d);
+  if (!rows.length) { out.innerHTML = '<div class="empty">Пусто</div>'; return; }
+  const html = buildTable(rows, d);
+  out.innerHTML = html;
+  codeEl.textContent = mode.value === 'full' ? lastFull : lastHtml;
+  if (codeEl.style.display === 'block') codeEl.style.display = 'block';
+}
+
+function getCopyText() {
+  return mode.value === 'full' ? lastFull : lastHtml;
+}
+
+src.oninput = render;
+sep.onchange = render;
+styleSel.onchange = render;
+mode.onchange = render;
+head.onchange = render;
+
+$('copy').onclick = () => {
+  if (!getCopyText()) { setMsg('Пусто', 0); return; }
+  navigator.clipboard.writeText(getCopyText()).then(() => setMsg('Скопировано', 1));
+};
+$('dl').onclick = () => {
+  if (!lastFull) { setMsg('Пусто', 0); return; }
+  const blob = new Blob([lastFull], {type: 'text/html'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'table.html';
+  a.click();
+  setMsg('Скачано', 1);
+};
+$('showcode').onclick = () => {
+  if (!lastHtml && !lastFull) { setMsg('Пусто', 0); return; }
+  codeEl.textContent = getCopyText();
+  codeEl.style.display = codeEl.style.display === 'block' ? 'none' : 'block';
+};
+</script>
+</body>
+</html>
