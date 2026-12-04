@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Date Range — генератор дат</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --warn:#ffb454; --err:#ff5c77; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:22px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:18px; margin-bottom:14px; }
+label { display:block; font-size:13px; color:var(--mut); margin-bottom:6px; }
+input[type=date], input[type=number], select { width:100%; padding:10px 12px; background:#11141a; border:1px solid #262a33; border-radius:8px; color:var(--fg); font-size:14px; font-family:inherit; }
+input:focus, select:focus { outline:none; border-color:var(--acc); }
+.row { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+.row3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; margin-top:12px; }
+.chk { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:13px; color:var(--fg); }
+.chk input { width:auto; }
+.result { margin-top:16px; padding:14px; background:#11141a; border-radius:8px; font-size:13px; line-height:1.8; min-height:40px; white-space:pre-wrap; font-family:monospace; max-height:340px; overflow:auto; }
+.status { font-size:12px; color:var(--mut); margin-top:8px; }
+.status.ok { color:var(--ok); }
+.status.err { color:var(--err); }
+.status.warn { color:var(--warn); }
+.btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+button { padding:8px 14px; background:var(--acc); border:none; border-radius:8px; color:#fff; font-size:13px; cursor:pointer; font-family:inherit; }
+button:hover { opacity:.85; }
+button.sec { background:#262a33; color:var(--fg); }
+button.dl { background:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Date Range</h1>
+  <p class="sub">Даты от… до: шаг, формат, только будни. Список / CSV / JSON</p>
+  <div class="card">
+    <div class="row">
+      <div><label>От</label><input type="date" id="from"></div>
+      <div><label>До</label><input type="date" id="to"></div>
+    </div>
+    <div class="row3">
+      <div>
+        <label>Шаг</label>
+        <select id="step">
+          <option value="1">1 день</option>
+          <option value="2">2 дня</option>
+          <option value="3">3 дня</option>
+          <option value="4">4 дня</option>
+          <option value="5">5 дней</option>
+          <option value="7">1 неделя</option>
+          <option value="14">2 недели</option>
+          <option value="30">30 дней</option>
+        </select>
+      </div>
+      <div>
+        <label>Формат</label>
+        <select id="fmt">
+          <option value="iso">YYYY-MM-DD (ISO)</option>
+          <option value="ru">DD.MM.YYYY</option>
+          <option value="us">MM/DD/YYYY</option>
+          <option value="dow">ISO + день недели</option>
+          <option value="unix">Unix (с)</option>
+        </select>
+      </div>
+      <div>
+        <label>Выход</label>
+        <select id="outFmt">
+          <option value="list">Список (по строке)</option>
+          <option value="csv">CSV (дата,weekday)</option>
+          <option value="json">JSON-массив</option>
+        </select>
+      </div>
+    </div>
+    <label class="chk"><input type="checkbox" id="weekdays"> Только будни (пн–пт)</label>
+    <label class="chk"><input type="checkbox" id="swap"> Поменять местами (от ⇄ до)</label>
+    <div class="result" id="result">Выберите даты</div>
+    <div class="btns">
+      <button onclick="gen()">Сгенерировать</button>
+      <button class="dl" onclick="download()">⬇ Скачать</button>
+      <button class="sec" onclick="copyOut()">Копировать</button>
+      <button class="sec" onclick="clearAll()">Clear</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+<script>
+const DOW_RU=['вс','пн','вт','ср','чт','пт','сб'];
+let outText='';
+function pad(n){ return String(n).padStart(2,'0'); }
+function fmtDate(d,f){
+  const y=d.getFullYear(), m=pad(d.getMonth()+1), dd=pad(d.getDate());
+  // ensure local date
+  switch(f){
+    case 'iso': return y+'-'+m+'-'+dd;
+    case 'ru': return dd+'.'+m+'.'+y;
+    case 'us': return m+'/'+dd+'/'+y;
+    case 'dow': return y+'-'+m+'-'+dd+' '+DOW_RU[d.getDay()];
+    case 'unix': return Math.floor(d.getTime()/1000);
+  }
+}
+function gen(){
+  const status=document.getElementById('status');
+  const res=document.getElementById('result');
+  const f=document.getElementById('from').value;
+  const t=document.getElementById('to').value;
+  if(!f||!t){ outText=''; res.textContent=''; status.textContent='Заполните обе даты'; status.className='status err'; return; }
+  let a=new Date(f+'T00:00:00'), b=new Date(t+'T00:00:00');
+  if(isNaN(a)||isNaN(b)){ status.textContent='Некорректная дата'; status.className='status err'; return; }
+  if(document.getElementById('swap').checked){ const tmp=a; a=b; b=tmp; }
+  if(a>b){ outText=''; res.textContent=''; status.textContent='«От» позже «До» (включите swap или поменяйте даты)'; status.className='status err'; return; }
+  const step=Math.max(1,parseInt(document.getElementById('step').value)||1);
+  const fmt=document.getElementById('fmt').value;
+  const outFmt=document.getElementById('outFmt').value;
+  const wdOnly=document.getElementById('weekdays').checked;
+  const MAX=2000;
+  const items=[];
+  const totalDays=Math.round((b-a)/86400000)+1;
+  for(let i=0;i<totalDays;i++){
+    const d=new Date(a.getTime()+i*86400000);
+    const dow=d.getDay();
+    if(wdOnly && (dow===0||dow===6)) continue;
+    if(i%step!==0) continue;
+    items.push(d);
+    if(items.length>=MAX) break;
+  }
+  if(items.length===0){ outText=''; res.textContent=''; status.textContent='Нет дат (только будни + шаг?)'; status.className='status warn'; return; }
+  if(outFmt==='json'){
+    outText=JSON.stringify(items.map(d=>fmtDate(d,fmt)),null,2);
+  } else if(outFmt==='csv'){
+    outText='date,weekday\n'+items.map(d=>fmtDate(d,fmt)+','+DOW_RU[d.getDay()]).join('\n');
+  } else {
+    outText=items.map(d=>fmtDate(d,fmt)).join('\n');
+  }
+  res.textContent=outText;
+  let msg='Дат: '+items.length;
+  if(items.length>=MAX) msg+=' (лимит '+MAX+')';
+  status.textContent=msg;
+  status.className='status ok';
+}
+function download(){
+  if(!outText){ document.getElementById('status').textContent='Сначала сгенерируйте'; document.getElementById('status').className='status err'; return; }
+  const outFmt=document.getElementById('outFmt').value;
+  const ext=outFmt==='json'?'json':(outFmt==='csv'?'csv':'txt');
+  const mime=outFmt==='json'?'application/json':(outFmt==='csv'?'text/csv':'text/plain');
+  const b=new Blob([outText],{type:mime});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='dates.'+ext; a.click(); URL.revokeObjectURL(a.href);
+}
+function copyOut(){
+  if(!outText){ document.getElementById('status').textContent='Нечего копировать'; document.getElementById('status').className='status err'; return; }
+  navigator.clipboard.writeText(outText).then(()=>{ const s=document.getElementById('status'); s.textContent='Скопировано'; s.className='status ok'; });
+}
+function clearAll(){
+  document.getElementById('from').value=''; document.getElementById('to').value='';
+  outText='';
+  document.getElementById('result').textContent='Выберите даты';
+  document.getElementById('status').textContent='';
+}
+// default: today .. +6 days
+(function(){
+  const now=new Date(), end=new Date(); end.setDate(end.getDate()+6);
+  document.getElementById('from').value=now.toISOString().slice(0,10);
+  document.getElementById('to').value=end.toISOString().slice(0,10);
+  gen();
+})();
+</script>
+</body>
+</html>
