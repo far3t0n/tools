@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Date Diff — разница между двумя датами</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:52px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+.optrow { display:flex; gap:16px; flex-wrap:wrap; margin-top:12px; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:340px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre-wrap; }
+.big { font-size:24px; color:#fff; font-family:system-ui,sans-serif; font-weight:600; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.lbl { font-size:12px; color:var(--mut); margin:8px 0 4px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Date Diff</h1>
+  <p class="sub">Разница между двумя датами: дни/недели/месяцы/годы. Unix, ISO, дата-время. Направление — от A к B.</p>
+
+  <div class="card">
+    <div class="lbl">Дата A (начало)</div>
+    <textarea id="a" placeholder="2026-01-01 12:00:00  или  1767225600  или  2026-01-01"></textarea>
+    <div class="lbl">Дата B (конец)</div>
+    <textarea id="b" placeholder="2026-12-04 03:00:00"></textarea>
+    <div class="optrow">
+      <label>Режим сравнения
+        <select id="mode">
+          <option value="full">Точный (даты + время)</option>
+          <option value="days">Только дни (без времени)</option>
+        </select>
+      </label>
+      <label>
+        <input type="checkbox" id="abs"> Только абсолютная разница (без знака)
+      </label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="ghost" id="swap">⇅ Swap A/B</button>
+      <button class="ghost" id="nowA">A = сейчас</button>
+      <button class="ghost" id="nowB">B = сейчас</button>
+      <button id="calc">Вычислить</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h3 style="margin:0;font-size:14px;color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <div class="big" id="big">…</div>
+    <pre id="out" style="margin-top:10px"></pre>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+/* --- парсинг даты --- */
+function parseDate(raw) {
+  const t = raw.trim();
+  if (!t) return null;
+  if (/^-?\d+$/.test(t)) {
+    let n = parseInt(t, 10);
+    if (Math.abs(n) > 100000000000) return new Date(n);
+    return new Date(n * 1000);
+  }
+  const d = new Date(t);
+  if (!isNaN(d)) return d;
+  const m = t.match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:\.(\d+))?$/);
+  if (m) {
+    const ms = m[7] ? parseInt(m[7].slice(0,3) + '0'.repeat(Math.max(0,3-m[7].length)),10) : 0;
+    return new Date(+m[1], +m[2]-1, +m[3], +m[4], +m[5], +m[6], ms);
+  }
+  const m2 = t.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (m2) return new Date(+m2[1], +m2[2]-1, +m2[3]);
+  return null;
+}
+
+/* --- русская плюрализация --- */
+function plural(n, one, few, many) {
+  const a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b > 1 && b < 5) return few;
+  if (b === 1) return one;
+  return many;
+}
+function daysPhrase(n) { return Math.abs(n) + ' ' + plural(n, 'день', 'дня', 'дней'); }
+function weeksPhrase(n) { return Math.abs(n) + ' ' + plural(n, 'неделя', 'недели', 'недель'); }
+function monthsPhrase(n) { return Math.abs(n) + ' ' + plural(n, 'месяц', 'месяца', 'месяцев'); }
+function yearsPhrase(n) { return Math.abs(n) + ' ' + plural(n, 'год', 'года', 'лет'); }
+function hoursPhrase(n) { return Math.abs(n) + ' ' + plural(n, 'час', 'часа', 'часов'); }
+function minsPhrase(n) { return Math.abs(n) + ' ' + plural(n, 'минута', 'минуты', 'минут'); }
+function secsPhrase(n) { return Math.abs(n) + ' ' + plural(n, 'секунда', 'секунды', 'секунд'); }
+
+function calc() {
+  const st = $('status');
+  const ra = $('a').value, rb = $('b').value;
+  if (!ra.trim() || !rb.trim()) { st.textContent = 'Введи обе даты'; st.className = 'status bad'; $('big').textContent = '…'; $('out').textContent = ''; return; }
+  const da = parseDate(ra), db = parseDate(rb);
+  if (!da || isNaN(da)) { st.textContent = 'Не распознал A: «' + ra.trim() + '»'; st.className = 'status bad'; $('big').textContent = '…'; $('out').textContent = ''; return; }
+  if (!db || isNaN(db)) { st.textContent = 'Не распознал B: «' + rb.trim() + '»'; st.className = 'status bad'; $('big').textContent = '…'; $('out').textContent = ''; return; }
+
+  const daysOnly = $('mode').value === 'days';
+  let A = da, B = db;
+  if (daysOnly) {
+    A = new Date(da.getFullYear(), da.getMonth(), da.getDate());
+    B = new Date(db.getFullYear(), db.getMonth(), db.getDate());
+  }
+  const diffMs = B.getTime() - A.getTime();
+  const sign = diffMs < 0 ? -1 : 1;
+  const absMs = Math.abs(diffMs);
+
+  // точные дни
+  const days = Math.floor(absMs / 86400000);
+  const weeks = Math.floor(absMs / (7*86400000));
+  // месяцы и годы (календарные)
+  const base = daysOnly ? A : new Date(da.getFullYear(), da.getMonth(), da.getDate());
+  const end  = daysOnly ? B : new Date(db.getFullYear(), db.getMonth(), db.getDate());
+  let months = (end.getFullYear() - base.getFullYear()) * 12 + (end.getMonth() - base.getMonth());
+  const tmpEnd = new Date(base.getFullYear(), base.getMonth() + months, base.getDate());
+  if (tmpEnd > end) months -= 1;
+  const years = Math.floor(Math.abs(months) / 12);
+
+  const dir = sign < 0 ? 'B раньше A на ' : 'B позже A на ';
+  const abs = $('abs').checked;
+  const bigTxt = abs ? (daysPhrase(days)) : (dir + daysPhrase(days));
+  $('big').textContent = bigTxt;
+
+  const totalSec = Math.floor(absMs / 1000);
+  const hh = Math.floor(totalSec / 3600), mm = Math.floor(totalSec / 60) % 60, ss = totalSec % 60;
+  const pad = n => String(n).padStart(2,'0');
+  let out =
+    'A:              ' + A.toISOString().replace('T',' ').slice(0,19) + '  (unix ' + Math.floor(A.getTime()/1000) + ')\n' +
+    'B:              ' + B.toISOString().replace('T',' ').slice(0,19) + '  (unix ' + Math.floor(B.getTime()/1000) + ')\n' +
+    'Разница:        ' + (sign<0?'−':'+') + days + ' дн. = ' + weeks + ' нед.\n' +
+    '                = ' + (sign<0?'−':'+') + (totalSec/3600).toFixed(2) + ' ч (точнее)\n' +
+    'Календарно:     ' + Math.abs(months) + ' мес = ' + years + ' г. (примерно)\n' +
+    'Точное время:   ' + hh + 'ч ' + mm + 'м ' + ss + 'с\n' +
+    'В секундах:     ' + totalSec + '\n' +
+    'В мс:           ' + absMs;
+  $('out').textContent = out;
+  st.textContent = 'OK' + (daysOnly ? ' (только дни)' : '');
+  st.className = 'status ok';
+  $('copy').disabled = false;
+}
+
+$('calc').addEventListener('click', calc);
+$('swap').addEventListener('click', () => {
+  const t = $('a').value; $('a').value = $('b').value; $('b').value = t; calc();
+});
+$('nowA').addEventListener('click', () => { $('a').value = new Date().toISOString().replace('T',' ').slice(0,19); calc(); });
+$('nowB').addEventListener('click', () => { $('b').value = new Date().toISOString().replace('T',' ').slice(0,19); calc(); });
+$('copy').addEventListener('click', () => {
+  const txt = $('big').textContent + '\n' + $('out').textContent;
+  if (!txt) return;
+  navigator.clipboard.writeText(txt).then(() => {
+    const b = $('copy'); const t = b.textContent; b.textContent = 'Скопировано ✓';
+    setTimeout(() => b.textContent = t, 1400);
+  });
+});
+$('clear').addEventListener('click', () => {
+  $('a').value = ''; $('b').value = ''; $('out').textContent = ''; $('big').textContent = '…';
+  $('status').textContent = ''; $('status').className = 'status'; $('copy').disabled = true; $('a').focus();
+});
+$('mode').addEventListener('change', calc);
+$('abs').addEventListener('change', calc);
+['a','b'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') calc(); }));
+</script>
+</body>
+</html>
