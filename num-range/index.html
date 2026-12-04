@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Num Range — числовая последовательность</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+input[type=number] { width:100%; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:11px 12px; font-size:14px; font-family:ui-monospace,Menlo,Consolas,monospace; }
+input:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:flex-end; flex-wrap:wrap; }
+.fld { flex:1; min-width:120px; }
+.lbl { font-size:12px; color:var(--mut); margin:0 0 5px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:10px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+.optrow { display:flex; gap:18px; flex-wrap:wrap; margin-top:14px; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:8px 10px; font-size:13px; font-family:inherit; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:360px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.7; margin:0; white-space:pre-wrap; word-break:break-word; }
+.stat { font-size:13px; color:var(--mut); margin:0 0 10px; }
+.stat b { color:var(--fg); }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Num Range</h1>
+  <p class="sub">Числовая последовательность: от A до B с шагом. Вывод — список (каждая строка), CSV, через запятую или через пробел. Дробные числа, отрицательные, шаг в обе стороны.</p>
+
+  <div class="card">
+    <div class="row">
+      <div class="fld"><div class="lbl">От (A)</div><input type="number" id="a" step="any" value="1"></div>
+      <div class="fld"><div class="lbl">До (B)</div><input type="number" id="b" step="any" value="10"></div>
+      <div class="fld"><div class="lbl">Шаг (step)</div><input type="number" id="s" step="any" value="1"></div>
+    </div>
+    <div class="optrow">
+      <label>Формат вывода
+        <select id="fmt">
+          <option value="lines">Каждая строка</option>
+          <option value="csv">Через запятую</option>
+          <option value="space">Через пробел</option>
+          <option value="range">Как 1..10 (A B C)</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="dec"> Ограничивать дробную часть (auto)</label>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="gen">Сгенерировать</button>
+      <button class="ghost" id="rev">⇅ Swap A/B</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="dl" disabled>Скачать .txt</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <div class="stat" id="stat">…</div>
+      <div class="status" id="status"></div>
+    </div>
+    <pre id="out"></pre>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function fmtNum(n) {
+  // убрать хвостовые нули у дробных
+  if (Number.isInteger(n)) return String(n);
+  let s = n.toFixed(10);
+  s = s.replace(/\.?0+$/,'');
+  return s;
+}
+
+function gen() {
+  const st = $('status'), out = $('out');
+  const A = parseFloat($('a').value);
+  const B = parseFloat($('b').value);
+  const S = parseFloat($('s').value);
+  if (isNaN(A) || isNaN(B)) { st.textContent = 'Введи числа A и B'; st.className='status bad'; out.textContent=''; $('stat').textContent='…'; return; }
+  if (isNaN(S) || S === 0) { st.textContent = 'Шаг должен быть ≠ 0'; st.className='status bad'; out.textContent=''; $('stat').textContent='…'; return; }
+
+  const arr = [];
+  // защита от бесконечного цикла
+  const MAX = 1000000;
+  let i = 0;
+  const eps = 1e-9;
+  const dir = S > 0 ? 1 : -1;
+  // определяем, достижим ли B
+  let cur = A;
+  while (true) {
+    if ((S > 0 && cur > B + eps) || (S < 0 && cur < B - eps)) break;
+    arr.push(cur);
+    if (arr.length >= MAX) { st.textContent = 'Слишком много значений (лимит 1 000 000) — уменьши шаг или диапазон'; st.className='status bad'; out.textContent=''; $('stat').textContent='…'; return; }
+    cur = cur + S;
+    i++;
+    if (i > MAX) break;
+  }
+  // если B не попал в сетку и включение B желаемое — добавим
+  const last = arr[arr.length-1];
+  if (arr.length && last !== undefined && Math.abs(last - B) > eps && Math.abs(last - B) < Math.abs(S)) {
+    // B ближе к последнему, чем шаг — добавим B (чтобы "до B" было честным)
+    if ((S>0 && B>last) || (S<0 && B<last)) arr.push(B);
+  }
+  if (arr.length === 0) { st.textContent = 'Пусто: B не в направлении шага от A'; st.className='status bad'; out.textContent=''; $('stat').textContent='…'; $('copy').disabled=true; $('dl').disabled=true; return; }
+
+  const fmt = $('fmt').value;
+  const joined = arr.map(fmtNum).join(fmt === 'csv' ? ',' : fmt === 'space' ? ' ' : '\n');
+  out.textContent = joined;
+  const sum = arr.reduce((x,y)=>x+y,0);
+  $('stat').innerHTML = '<b>'+arr.length+'</b> значений · от <b>'+fmtNum(arr[0])+'</b> до <b>'+fmtNum(arr[arr.length-1])+'</b> · сумма <b>'+fmtNum(sum)+'</b>';
+  st.textContent = 'OK'; st.className='status ok';
+  $('copy').disabled = false; $('dl').disabled = false;
+}
+
+$('gen').addEventListener('click', gen);
+$('rev').addEventListener('click', () => { const t=$('a').value; $('a').value=$('b').value; $('b').value=t; gen(); });
+$('copy').addEventListener('click', () => { const t=$('out').textContent; if(!t) return; navigator.clipboard.writeText(t).then(()=>{ const b=$('copy'); const o=b.textContent; b.textContent='Скопировано ✓'; setTimeout(()=>b.textContent=o,1400); }); });
+$('dl').addEventListener('click', () => { const t=$('out').textContent; if(!t) return; const blob=new Blob([t],{type:'text/plain'}); const u=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=u; a.download='num-range.txt'; a.click(); URL.revokeObjectURL(u); });
+$('clear').addEventListener('click', () => { ['a','b','s'].forEach(id=>$(id).value=''); $('out').textContent=''; $('stat').textContent='…'; $('status').textContent=''; $('status').className='status'; $('copy').disabled=true; $('dl').disabled=true; $('a').focus(); });
+['a','b','s','fmt'].forEach(id => $(id).addEventListener('change', gen));
+['a','b','s'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key==='Enter') gen(); }));
+gen();
+</script>
+</body>
+</html>
