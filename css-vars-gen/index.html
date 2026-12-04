@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CSS Vars Gen — палитра → CSS custom properties</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --border:#262a33; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; padding:24px 16px; }
+.wrap { max-width:900px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+label { font-size:13px; color:var(--mut); }
+select, input[type=text] { background:var(--card); border:1px solid var(--border); color:var(--fg); border-radius:8px; padding:8px 10px; font-size:13px; }
+textarea { width:100%; background:var(--card); border:1px solid var(--border); color:var(--fg); border-radius:10px; padding:12px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; min-height:140px; resize:vertical; }
+.output { width:100%; background:#12151b; border:1px solid var(--border); color:#c9d1e0; border-radius:10px; padding:12px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; min-height:120px; white-space:pre; overflow:auto; }
+button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:9px 16px; font-size:13px; cursor:pointer; }
+button:hover { filter:brightness(1.1); }
+button.sec { background:var(--card); border:1px solid var(--border); color:var(--fg); }
+.swatches { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; min-height:30px; }
+.sw { width:30px; height:30px; border-radius:6px; border:1px solid var(--border); position:relative; }
+.sw span { position:absolute; inset:auto 0 -18px 0; text-align:center; font-size:9px; color:var(--mut); }
+.err { color:#f87171; font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CSS Vars Gen</h1>
+  <p class="sub">Список цветов → CSS custom properties. Имена: свои или auto (--c1, --c2...). Dark/light режимы, copy/download.</p>
+  <div class="row">
+    <label>Имена:</label>
+    <select id="nameMode">
+      <option value="auto">авто (--c1, --c2…)</option>
+      <option value="custom">свои (через запятую)</option>
+    </select>
+    <input type="text" id="customNames" placeholder="primary, secondary, accent, bg, fg" style="display:none">
+    <label>Префикс:</label>
+    <input type="text" id="prefix" value="--" style="width:70px">
+    <label>Тёмная тема:</label>
+    <select id="darkMode">
+      <option value="none">нет</option>
+      <option value="shift">смещение (lightness ±)</option>
+      <option value="invert">инверсия</option>
+    </select>
+  </div>
+  <label>Цвета (по одному в строке, hex / rgb / hsl / named):</label>
+  <textarea id="colors" spellcheck="false">#5b8cff
+#3ecf8e
+#f87171
+#fbbf24
+#1a1d24</textarea>
+  <div class="swatches" id="swatches"></div>
+  <div class="row">
+    <button id="gen">Сгенерировать</button>
+    <button class="sec" id="copy">Копировать</button>
+    <button class="sec" id="dl">Скачать .css</button>
+  </div>
+  <div class="output" id="out">—</div>
+  <div class="err" id="err"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const nameMode = $('nameMode'), customNames = $('customNames'),
+      prefix = $('prefix'), darkMode = $('darkMode'),
+      colors = $('colors'), swatches = $('swatches'),
+      out = $('out'), err = $('err');
+
+nameMode.onchange = () => customNames.style.display = nameMode.value === 'custom' ? '' : 'none';
+
+// color parsing
+function parseColor(s) {
+  s = s.trim();
+  if (!s) return null;
+  // hex
+  let m = s.match(/^#([0-9a-f]{3,8})$/i);
+  if (m) {
+    let h = m[1];
+    if (h.length === 3 || h.length === 4) h = h.split('').map(c=>c+c).join('');
+    if (h.length === 6) return { r:parseInt(h.slice(0,2),16), g:parseInt(h.slice(2,4),16), b:parseInt(h.slice(4,6),16), a:1, orig:s };
+    if (h.length === 8) return { r:parseInt(h.slice(0,2),16), g:parseInt(h.slice(2,4),16), b:parseInt(h.slice(4,6),16), a:parseInt(h.slice(6,8),16)/255, orig:s };
+    return null;
+  }
+  // rgb(a)
+  m = s.match(/^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+%?))?\s*\)$/i);
+  if (m) return { r:+m[1], g:+m[2], b:+m[3], a: m[4]!==undefined ? (m[4].includes('%')?+m[4]/100:+m[4]) : 1, orig:s };
+  // hsl(a)
+  m = s.match(/^hsla?\(\s*([\d.]+)(?:deg)?[,\s]+([\d.]+)%[,\s]+([\d.]+)%(?:[,\s/]+([\d.]+%?))?\s*\)$/i);
+  if (m) return hslToRgb(+m[1], +m[2]/100, +m[3]/100, m[4]!==undefined ? (m[4].includes('%')?+m[4]/100:+m[4]) : 1, s);
+  // named
+  const cv = document.createElement('canvas').getContext('2d');
+  cv.fillStyle = s;
+  const f = cv.fillStyle;
+  if (f !== 'rgba(0, 0, 0, 0)' && f !== '#000000' || s === 'black') {
+    const mm = f.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+    if (mm) return { r:+mm[1], g:+mm[2], b:+mm[3], a:1, orig:s };
+  }
+  return null;
+}
+function hslToRgb(h, s, l, a, orig) {
+  h = ((h % 360) + 360) % 360;
+  const c = (1 - Math.abs(2*l - 1)) * s;
+  const x = c * (1 - Math.abs((h/60) % 2 - 1));
+  const m = l - c/2;
+  let r,g,b;
+  if (h<60){r=c;g=x;b=0;} else if(h<120){r=x;g=c;b=0;} else if(h<180){r=0;g=c;b=x;}
+  else if(h<240){r=0;g=x;b=c;} else if(h<300){r=x;g=0;b=c;} else {r=c;g=0;b=x;}
+  return { r:Math.round((r+m)*255), g:Math.round((g+m)*255), b:Math.round((b+m)*255), a, orig };
+}
+function rgbStr(c, alpha) {
+  if (c.orig && c.orig.startsWith('#')) return c.orig;
+  if (alpha !== undefined && alpha < 1) return `rgba(${c.r}, ${c.g}, ${c.b}, ${+alpha.toFixed(3)})`;
+  return `rgb(${c.r}, ${c.g}, ${c.b})`;
+}
+function rgbToHsl(r, g, b) {
+  r/=255; g/=255; b/=255;
+  const mx = Math.max(r,g,b), mn = Math.min(r,g,b);
+  let h=0, s=0; const l=(mx+mn)/2;
+  if (mx!==mn) {
+    const d = mx-mn;
+    s = l>0.5 ? d/(2-mx-mn) : d/(mx+mn);
+    if (mx===r) h=(g-b)/d + (g<b?6:0);
+    else if (mx===g) h=(b-r)/d + 2;
+    else h=(r-g)/d + 4;
+    h *= 60;
+  }
+  return { h, s, l };
+}
+function hslStr(h, s, l) {
+  return `hsl(${Math.round(h)}, ${Math.round(s*100)}%, ${Math.round(l*100)}%)`;
+}
+
+function darkVariant(c) {
+  const mode = darkMode.value;
+  if (mode === 'none') return null;
+  if (mode === 'shift') {
+    const {h, s, l} = rgbToHsl(c.r, c.g, c.b);
+    const nl = l > 0.5 ? l - 0.35 : l + 0.35;
+    return hslStr(h, s, Math.min(0.92, Math.max(0.08, nl)));
+  }
+  // invert
+  return `rgb(${255-c.r}, ${255-c.g}, ${255-c.b})`;
+}
+
+function generate() {
+  err.textContent = '';
+  const lines = colors.value.split('\n').map(l=>l.trim()).filter(Boolean);
+  if (!lines.length) { err.textContent = 'Введите хотя бы один цвет'; out.textContent='—'; swatches.innerHTML=''; return; }
+  const parsed = [];
+  for (const l of lines) {
+    const c = parseColor(l);
+    if (!c) { err.textContent = `Не удалось распознать цвет: "${l}"`; out.textContent='—'; swatches.innerHTML=''; return; }
+    parsed.push(c);
+  }
+  // names
+  let names;
+  if (nameMode.value === 'custom') {
+    names = customNames.value.split(',').map(n=>n.trim()).filter(Boolean);
+    if (names.length !== parsed.length) {
+      err.textContent = `Имён (${names.length}) ≠ цветов (${parsed.length})`; out.textContent='—'; swatches.innerHTML=''; return;
+    }
+  } else {
+    names = parsed.map((_,i)=>'c'+(i+1));
+  }
+  const p = prefix.value || '';
+  // swatches
+  swatches.innerHTML = parsed.map((c,i)=>`<div class="sw" style="background:${c.orig}" title="${c.orig}"><span>${p}${names[i]}</span></div>`).join('');
+  // output
+  let css = `:root {\n`;
+  parsed.forEach((c,i)=>{
+    css += `  ${p}${names[i]}: ${c.orig};\n`;
+  });
+  css += `}\n`;
+  if (darkMode.value !== 'none') {
+    css += `\n@media (prefers-color-scheme: dark) {\n:root {\n`;
+    parsed.forEach((c,i)=>{
+      const d = darkVariant(c);
+      if (d) css += `  ${p}${names[i]}: ${d};\n`;
+    });
+    css += `}\n}\n`;
+  }
+  out.textContent = css;
+}
+
+$('gen').onclick = generate;
+$('copy').onclick = () => {
+  if (out.textContent === '—') return;
+  navigator.clipboard.writeText(out.textContent).then(()=>{ $('copy').textContent='✓ Скопировано'; setTimeout(()=>{$('copy').textContent='Копировать'},1200); });
+};
+$('dl').onclick = () => {
+  if (out.textContent === '—') return;
+  const blob = new Blob([out.textContent], {type:'text/css'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'vars.css';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+colors.oninput = generate;
+darkMode.onchange = generate;
+prefix.oninput = generate;
+customNames.oninput = generate;
+generate();
+</script>
+</body>
+</html>
