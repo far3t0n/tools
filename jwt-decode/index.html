@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JWT Decode — Tools</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0d1117; color: #e6edf3; min-height: 100vh; padding: 24px; }
+h1 { font-size: 1.4rem; margin-bottom: 4px; }
+.sub { color: #8b949e; font-size: 0.9rem; margin-bottom: 20px; }
+.container { max-width: 720px; margin: 0 auto; }
+.card { background: #161b22; border: 1px solid #30363d; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+label { display: block; font-size: 0.85rem; color: #8b949e; margin-bottom: 6px; }
+textarea { width: 100%; min-height: 100px; background: #0d1117; color: #e6edf3; border: 1px solid #30363d; border-radius: 6px; padding: 10px; font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 0.9rem; resize: vertical; }
+textarea:focus { outline: none; border-color: #58a6ff; }
+.btns { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+button { background: #238636; color: #fff; border: none; border-radius: 6px; padding: 8px 18px; font-size: 0.9rem; cursor: pointer; }
+button:hover { background: #2ea043; }
+button.secondary { background: #21262d; border: 1px solid #30363d; }
+button.secondary:hover { background: #30363d; }
+.section-title { font-size: 0.95rem; font-weight: 600; color: #58a6ff; margin-bottom: 8px; }
+pre { background: #0d1117; border: 1px solid #30363d; border-radius: 6px; padding: 12px; font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 0.85rem; white-space: pre-wrap; word-break: break-word; overflow-x: auto; margin-bottom: 8px; }
+.claims-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.claims-table th { text-align: left; color: #8b949e; padding: 6px 8px; border-bottom: 1px solid #30363d; }
+.claims-table td { padding: 6px 8px; border-bottom: 1px solid #21262d; }
+.claims-table tr:last-child td { border-bottom: none; }
+.badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 0.75rem; font-weight: 600; }
+.badge.ok { background: #1a2a1a; color: #3ecf8e; }
+.badge.warn { background: #2a2a1a; color: #d29922; }
+.badge.danger { background: #2a1a1a; color: #f85149; }
+.badge.info { background: #1a2a3a; color: #58a6ff; }
+.error { color: #f85149; font-size: 0.9rem; padding: 8px; }
+.hidden { display: none; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>JWT Decode</h1>
+  <p class="sub">Декодировать JWT: header, payload, claims, exp/iat/nbf</p>
+
+  <div class="card">
+    <label for="token">JWT token</label>
+    <textarea id="token" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.…"></textarea>
+    <div class="btns">
+      <button onclick="decode()">Декодировать</button>
+      <button class="secondary" onclick="copyOut()">Копировать</button>
+      <button class="secondary" onclick="download()">Скачать .json</button>
+      <button class="secondary" onclick="clearAll()">Очистить</button>
+    </div>
+    <div id="error" class="error hidden"></div>
+  </div>
+
+  <div id="results" class="hidden">
+    <div class="card">
+      <div class="section-title">Header</div>
+      <pre id="header-out"></pre>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Payload</div>
+      <pre id="payload-out"></pre>
+    </div>
+
+    <div class="card">
+      <div class="section-title">Claims</div>
+      <table class="claims-table" id="claims-table">
+        <thead><tr><th>Claim</th><th>Значение</th><th>Статус</th></tr></thead>
+        <tbody id="claims-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let resultJSON = '';
+
+function base64UrlDecode(str) {
+  let base64 = str.replace(/-/g, '+').replace(/_/g, '/');
+  while (base64.length % 4) base64 += '=';
+  const bytes = atob(base64);
+  const arr = new Uint8Array(bytes.length);
+  for (let i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+  return new TextDecoder('utf-8').decode(arr);
+}
+
+function fmtDate(ts) {
+  const d = new Date(ts * 1000);
+  return d.toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC');
+}
+
+function decode() {
+  const raw = $('token').value.trim();
+  $('error').classList.add('hidden');
+  $('results').classList.add('hidden');
+  resultJSON = '';
+
+  if (!raw) { showErr('Введите JWT'); return; }
+
+  const parts = raw.split('.');
+  if (parts.length < 2) { showErr('Некорректный JWT: ожидается минимум 2 части'); return; }
+  if (parts.length > 3) { showErr('Некорректный JWT: слишком много частей'); return; }
+
+  let header, payload;
+  try { header = JSON.parse(base64UrlDecode(parts[0])); }
+  catch (e) { showErr('Не удалось декодировать header: ' + e.message); return; }
+
+  try { payload = JSON.parse(base64UrlDecode(parts[1])); }
+  catch (e) { showErr('Не удалось декодировать payload: ' + e.message); return; }
+
+  $('header-out').textContent = JSON.stringify(header, null, 2);
+  $('payload-out').textContent = JSON.stringify(payload, null, 2);
+
+  resultJSON = JSON.stringify({ header, payload, signature: parts[2] || null }, null, 2);
+
+  const now = Math.floor(Date.now() / 1000);
+  const tbody = $('claims-body');
+  tbody.innerHTML = '';
+
+  const special = { exp: 'Expiration', iat: 'Issued At', nbf: 'Not Before', sub: 'Subject', iss: 'Issuer', aud: 'Audience', jti: 'JWT ID' };
+  const keys = Object.keys(payload);
+  for (const k of keys) {
+    const tr = document.createElement('tr');
+    const label = special[k] || k;
+    let val, badge = '';
+    const v = payload[k];
+
+    if (k === 'exp' || k === 'iat' || k === 'nbf') {
+      const ts = v;
+      const diff = ts - now;
+      val = `${v} (${fmtDate(v)})`;
+      if (k === 'exp') {
+        badge = diff > 0
+          ? `<span class="badge ok">активен ${relTime(diff)}</span>`
+          : `<span class="badge danger">истёк ${relTime(Math.abs(diff))} назад</span>`;
+      } else if (k === 'iat') {
+        badge = `<span class="badge info">${relTime(Math.abs(diff))} назад</span>`;
+      } else {
+        badge = diff <= 0
+          ? `<span class="badge ok">доступен</span>`
+          : `<span class="badge warn">через ${relTime(diff)}</span>`;
+      }
+    } else if (typeof v === 'object' && v !== null) {
+      val = JSON.stringify(v);
+    } else {
+      val = String(v);
+    }
+
+    tr.innerHTML = `<td>${escapeHtml(label)}</td><td>${escapeHtml(val)}</td><td>${badge}</td>`;
+    tbody.appendChild(tr);
+  }
+
+  if (parts[2]) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>Signature</td><td>${escapeHtml(parts[2].slice(0, 40) + '…')}</td><td><span class="badge info">present</span></td>`;
+    tbody.appendChild(tr);
+  }
+
+  $('results').classList.remove('hidden');
+}
+
+function relTime(sec) {
+  if (sec < 60) return sec + 'с';
+  if (sec < 3600) return Math.floor(sec / 60) + 'м';
+  if (sec < 86400) return Math.floor(sec / 3600) + 'ч ' + Math.floor((sec % 3600) / 60) + 'м';
+  return Math.floor(sec / 86400) + 'д ' + Math.floor((sec % 86400) / 3600) + 'ч';
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function showErr(msg) {
+  const el = $('error');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+}
+
+function copyOut() {
+  if (!resultJSON) { decode(); }
+  if (!resultJSON) return;
+  navigator.clipboard.writeText(resultJSON).then(() => {
+    const b = event.target; const t = b.textContent; b.textContent = '✓ Скопировано';
+    setTimeout(() => b.textContent = t, 1200);
+  });
+}
+
+function download() {
+  if (!resultJSON) { decode(); }
+  if (!resultJSON) return;
+  const blob = new Blob([resultJSON], { type: 'application/json;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'jwt-decode.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+function clearAll() {
+  $('token').value = '';
+  $('results').classList.add('hidden');
+  $('error').classList.add('hidden');
+  resultJSON = '';
+}
+
+$('token').addEventListener('keydown', e => { if (e.key === 'Enter' && e.ctrlKey) decode(); });
+</script>
+<script src="../tools-nav.js"></script>
+</body>
+</html>
