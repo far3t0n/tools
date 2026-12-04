@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Roman Conv — римские числа</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:680px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.row { display:flex; gap:10px; align-items:stretch; }
+.pane { flex:1; min-width:0; }
+.pane label { font-size:12px; color:var(--mut); display:block; margin-bottom:6px; }
+input { width:100%; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:18px; font-family:ui-monospace,Menlo,Consolas,monospace; }
+input:focus { outline:none; border-color:var(--acc); }
+input.invalid { border-color:var(--bad); }
+.swap { align-self:center; background:transparent; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:0 14px; font-size:16px; cursor:pointer; flex:0 0 auto; }
+.swap:active { transform:translateY(1px); }
+.btns { display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.range { color:var(--mut); font-size:12px; margin-top:10px; }
+footer { margin-top:18px; color:var(--mut); font-size:12px; }
+footer a { color:var(--acc); text-decoration:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Roman Conv</h1>
+  <p class="sub">Римские числа ↔ арабские, от 1 до 3999. Введи в любое поле — другое заполнится само.</p>
+
+  <div class="card">
+    <div class="row">
+      <div class="pane">
+        <label for="roman">Римское</label>
+        <input id="roman" placeholder="MCMXCIX" spellcheck="false" autocomplete="off">
+      </div>
+      <button class="swap" id="swap" title="Поменять местами">⇄</button>
+      <div class="pane">
+        <label for="arab">Арабское</label>
+        <input id="arab" placeholder="1999" inputmode="numeric" spellcheck="false" autocomplete="off">
+      </div>
+    </div>
+    <div class="btns">
+      <button id="copy">Копировать результат</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+    <div class="range">Диапазон: 1–3999 (без нулей, классическое написание)</div>
+  </div>
+
+  <div class="status" id="st"></div>
+  <footer><a href="../">← все тулзы</a></footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const romanEl = $('roman'), arabEl = $('arab'), st = $('st');
+
+const ROMAN_MAP = [[1000,'M'],[900,'CM'],[500,'D'],[400,'CD'],[100,'C'],[90,'XC'],[50,'L'],[40,'XL'],[10,'X'],[9,'IX'],[5,'V'],[4,'IV'],[1,'I']];
+
+function toRoman(n) {
+  if (!Number.isInteger(n) || n < 1 || n > 3999) return null;
+  let out = '';
+  for (const [v, s] of ROMAN_MAP) {
+    while (n >= v) { out += s; n -= v; }
+  }
+  return out;
+}
+
+function toArabic(str) {
+  const s = str.trim().toUpperCase();
+  if (!s) return null;
+  if (!/^[MDCLXVI]+$/.test(s)) return null;
+  // strict validation: no more than 3 same in a row (except I,V,X,L before a bigger — handled by parse)
+  let n = 0, prev = 0;
+  for (let i = s.length - 1; i >= 0; i--) {
+    const v = {I:1,V:5,X:10,L:50,C:100,D:500,M:1000}[s[i]];
+    if (v < prev) n -= v; else { n += v; prev = v; }
+  }
+  if (n < 1 || n > 3999) return null;
+  // reject non-canonical forms (e.g. VVV, IXIX, IIV)
+  if (toRoman(n) !== s) return null;
+  return n;
+}
+
+function setStatus(msg, kind) {
+  st.textContent = msg;
+  st.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+let lastResult = '';
+
+function sync(from, val) {
+  romanEl.classList.remove('invalid');
+  arabEl.classList.remove('invalid');
+  if (from === 'roman') {
+    const n = toArabic(val);
+    if (val.trim() && n === null) {
+      romanEl.classList.add('invalid');
+      arabEl.value = '';
+      lastResult = '';
+      setStatus('Некорректные римские числа (1–3999, каноническое написание)', 'bad');
+      return;
+    }
+    arabEl.value = n !== null ? String(n) : '';
+    lastResult = arabEl.value;
+    setStatus(n !== null ? '✓ ' + val.trim() + ' = ' + n : '', 'ok');
+  } else {
+    const t = val.trim();
+    if (t && (!/^\d+$/.test(t) || +t < 1 || +t > 3999)) {
+      arabEl.classList.add('invalid');
+      romanEl.value = '';
+      lastResult = '';
+      setStatus('Введи целое число от 1 до 3999', 'bad');
+      return;
+    }
+    romanEl.value = t ? toRoman(+t) : '';
+    lastResult = romanEl.value;
+    setStatus(t ? '✓ ' + t + ' = ' + romanEl.value : '', 'ok');
+  }
+}
+
+romanEl.addEventListener('input', e => sync('roman', e.target.value));
+arabEl.addEventListener('input', e => sync('arab', e.target.value));
+
+$('swap').addEventListener('click', () => {
+  if (romanEl.value.trim()) { sync('roman', romanEl.value); return; }
+  if (arabEl.value.trim()) { sync('arab', arabEl.value); return; }
+  setStatus('Сначала введи что-нибудь', 'bad');
+});
+
+function doCopy(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(text).then(() => true, () => fallbackCopy(text));
+  }
+  return Promise.resolve(fallbackCopy(text));
+}
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  document.body.removeChild(ta);
+  return ok;
+}
+$('copy').addEventListener('click', () => {
+  const target = arabEl.value.trim() ? arabEl.value : romanEl.value;
+  if (!target) { setStatus('Нечего копировать', 'bad'); return; }
+  doCopy(target).then(ok => setStatus(ok ? 'Скопировано: ' + target : 'Не удалось скопировать', ok ? 'ok' : 'bad'));
+});
+
+$('clear').addEventListener('click', () => {
+  romanEl.value = ''; arabEl.value = ''; lastResult = '';
+  romanEl.classList.remove('invalid'); arabEl.classList.remove('invalid');
+  setStatus('');
+});
+</script>
+</body>
+</html>
