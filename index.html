@@ -5,127 +5,191 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Tools — маленькие веб-тулзы</title>
 <style>
-:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; }
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --border:#262a33; }
 * { box-sizing:border-box; }
 body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
 .wrap { max-width:960px; margin:0 auto; }
 h1 { font-size:22px; margin:0 0 4px; }
-.sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
-.grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:14px; }
-.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:14px; text-decoration:none; color:var(--fg); transition: border-color .15s, transform .1s; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 16px; }
+.search { width:100%; padding:10px 14px; background:var(--card); border:1px solid var(--border); border-radius:8px; color:var(--fg); font-size:14px; margin-bottom:20px; outline:none; }
+.search:focus { border-color:var(--acc); }
+.cat { margin-bottom:24px; }
+.cat h2 { font-size:14px; color:var(--mut); margin:0 0 10px; text-transform:uppercase; letter-spacing:1px; border-bottom:1px solid var(--border); padding-bottom:6px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:10px; }
+.card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:12px; text-decoration:none; color:var(--fg); transition:border-color .15s, transform .1s; }
 .card:hover { border-color:var(--acc); transform:translateY(-2px); }
-.card h3 { margin:0 0 4px; font-size:14px; }
-.card p { margin:0; font-size:12px; color:var(--mut); }
+.card h3 { margin:0 0 3px; font-size:13px; }
+.card p { margin:0; font-size:11px; color:var(--mut); }
+.hidden { display:none; }
+.count { color:var(--mut); font-size:12px; margin-bottom:16px; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <h1>Tools</h1>
   <p class="sub">Маленькие веб-тулзы. Vanilla JS, без зависимостей, локально.</p>
-  <div class="grid">
-    <a class="card" href="pdf-merge/"><h3>PDF Merge</h3><p>Объединить PDF</p></a>
-    <a class="card" href="qr-gen/"><h3>QR Gen</h3><p>QR из текста</p></a>
-    <a class="card" href="json-fmt/"><h3>JSON Fmt</h3><p>JSON форматирование</p></a>
-    <a class="card" href="color-pick/"><h3>Color Pick</h3><p>Пипетка цвета</p></a>
-    <a class="card" href="base64/"><h3>Base64</h3><p>Encoder/decoder</p></a>
-    <a class="card" href="password-gen/"><h3>Password Gen</h3><p>Генератор паролей</p></a>
-    <a class="card" href="slug-gen/"><h3>Slug Gen</h3><p>Slug из текста</p></a>
-    <a class="card" href="uuid-gen/"><h3>UUID Gen</h3><p>Генератор UUID v4</p></a>
-    <a class="card" href="text-stats/"><h3>Text Stats</h3><p>Статистика текста</p></a>
-    <a class="card" href="hash-gen/"><h3>Hash Gen</h3><p>Хеш-генератор</p></a>
-    <a class="card" href="csv-to-json/"><h3>CSV→JSON</h3><p>Конвертер CSV→JSON</p></a>
-    <a class="card" href="timestamp-conv/"><h3>Timestamp</h3><p>Конвертер timestamp</p></a>
-    <a class="card" href="url-encode/"><h3>URL Encode</h3><p>URL-кодирование</p></a>
-    <a class="card" href="json-to-csv/"><h3>JSON→CSV</h3><p>JSON→CSV</p></a>
-    <a class="card" href="file-size/"><h3>File Size</h3><p>Конвертер единиц</p></a>
-    <a class="card" href="time-ago/"><h3>Time Ago</h3><p>«N дней назад»</p></a>
-    <a class="card" href="wordlist/"><h3>Wordlist</h3><p>Слова из текста</p></a>
-    <a class="card" href="case-conv/"><h3>Case Conv</h3><p>Смена регистра</p></a>
-    <a class="card" href="lorem-gen/"><h3>Lorem Gen</h3><p>Генератор lorem ipsum</p></a>
-    <a class="card" href="diff-text/"><h3>Diff Text</h3><p>Сравнить два текста</p></a>
-    <a class="card" href="base-conv/"><h3>Base Conv</h3><p>Системы счисления</p></a>
-    <a class="card" href="regex-test/"><h3>Regex Test</h3><p>Тест регулярных</p></a>
-    <a class="card" href="text-to-png/"><h3>Text→PNG</h3><p>Текст → PNG</p></a>
-    <a class="card" href="color-conv/"><h3>Color Conv</h3><p>Конвертер цветов</p></a>
-    <a class="card" href="text-counter/"><h3>Text Counter</h3><p>Счётчик символов</p></a>
-    <a class="card" href="json-merge/"><h3>JSON Merge</h3><p>Объединить JSON</p></a>
-    <a class="card" href="url-shortener/"><h3>URL Shortener</h3><p>Визуальный shortener</p></a>
-    <a class="card" href="text-dedup/"><h3>Text Dedup</h3><p>Удалить дубликаты</p></a>
-    <a class="card" href="img-compress/"><h3>Img Compress</h3><p>Сжать изображение</p></a>
-    <a class="card" href="json-schema/"><h3>JSON Schema</h3><p>JSON Schema из данных</p></a>
-    <a class="card" href="html-escape/"><h3>HTML Escape</h3><p>Экранировать HTML</p></a>
-    <a class="card" href="ip-check/"><h3>IP Check</h3><p>Проверка IP-адреса</p></a>
-    <a class="card" href="html-minify/"><h3>HTML Minify</h3><p>Минификация HTML/CSS/JS</p></a>
-    <a class="card" href="line-num/"><h3>Line Num</h3><p>Нумерация строк</p></a>
-    <a class="card" href="json-path/"><h3>JSON Path</h3><p>Извлечь по JSON path</p></a>
-    <a class="card" href="text-reverse/"><h3>Text Reverse</h3><p>Перевернуть текст</p></a>
-    <a class="card" href="md-preview/"><h3>MD Preview</h3><p>Markdown → HTML</p></a>
-    <a class="card" href="unit-conv/"><h3>Unit Conv</h3><p>Конвертер единиц</p></a>
-    <a class="card" href="base64-url/"><h3>Base64 URL</h3><p>Кодирование в base64url</p></a>
-    <a class="card" href="color-blind/"><h3>Color Blind</h3><p>Симуляция дальтонизма</p></a>
-    <a class="card" href="emoji-pick/"><h3>Emoji Pick</h3><p>Пикер эмодзи с поиском</p></a>
-    <a class="card" href="ohm-calc/"><h3>Ohm Calc</h3><p>V, I, R, P: введи 2, посчитай 2</p></a>
-    <a class="card" href="num-pad/"><h3>Num Pad</h3><p>Калькулятор: скобки, %, √</p></a>
-    <a class="card" href="percent-calc/"><h3>Percent Calc</h3><p>Процентный калькулятор</p></a>
-    <a class="card" href="num-format/"><h3>Num Format</h3><p>Форматирование чисел</p></a>
-    <a class="card" href="char-info/"><h3>Char Info</h3><p>Unicode-инспектор</p></a>
-    <a class="card" href="roman-conv/"><h3>Roman Conv</h3><p>Римские числа</p></a>
-    <a class="card" href="text-normalize/"><h3>Text Normalize</h3><p>Нормализация текста</p></a>
-  <a class="card" href="slug-from-url/"><h3>Slug From URL</h3><p>Slug из URL</p></a>
-  <a class="card" href="color-palette/"><h3>Color Palette</h3><p>Палитра из базового цвета</p></a>
-  <a class="card" href="hex2rgb/"><h3>Hex → RGB</h3><p>HEX → rgb/rgba, batch + CSS vars</p></a>
-  <a class="card" href="digit-sum/"><h3>Digit Sum</h3><p>Сумма цифр чисел</p></a>
-  <a class="card" href="cidr-calc/"><h3>CIDR Calc</h3><p>IP/CIDR → сеть, маска, диапазон</p></a>
-  <a class="card" href="time-format/"><h3>Time Format</h3><p>«2ч 30м 15с» ↔ секунды/мс/мин</p></a>
-  <a class="card" href="word-freq/"><h3>Word Freq</h3><p>Частотность слов в тексте</p></a>
-  <a class="card" href="angle-conv/"><h3>Angle Conv</h3><p>Градусы/радианы/грады + sin/cos/tan</p></a>
-  <a class="card" href="bin-hex/"><h3>Bin Hex</h3><p>Batch bin/dec/oct/hex конвертер</p></a>
-  <a class="card" href="text-split/"><h3>Text Split</h3><p>Разбить текст по разделителю/regex/номеру</p></a>
-  <a class="card" href="text-replace/"><h3>Find &amp; Replace</h3><p>Найти/заменить в тексте (regex, global, CI)</p></a>
-  <a class="card" href="text-wrap/"><h3>Text Wrap</h3><p>Перенос текста по словам/символам (email, коммиты)</p></a>
-  <a class="card" href="date-diff/"><h3>Date Diff</h3><p>Разница между двумя датами (дни/недели/месяцы)</p></a>
-<a class="card" href="num-range/"><h3>Num Range</h3><p>Числовая последовательность (от..до, шаг)</p></a>
-<a class="card" href="text-to-csv/"><h3>Text to CSV</h3><p>Текст → CSV (разделитель, RFC 4180 кавычки, BOM)</p></a>
-  <a class="card" href="text-rotor/"><h3>Text Rotor</h3><p>Caesar / rot13 / atbash / реверс</p></a>
-  <a class="card" href="color-blind-test/"><h3>Color Blind Test</h3><p>Таб Исихары — тест зрения</p></a>
-  <a class="card" href="base64-image/"><h3>Base64 Image</h3><p>Изображение ↔ base64 data URI</p></a>
-  <a class="card" href="base58/"><h3>Base58</h3><p>Base58 encode/decode (Bitcoin alphabet, FNV1a checksum)</p></a>
-  <a class="card" href="aspect-ratio/"><h3>Aspect Ratio</h3><p>Соотношение сторон → W×H (и обратно, presets)</p></a>
-  <a class="card" href="cron-explain/"><h3>Cron Explain</h3><p>Cron → что делает + ближайшие 5 запусков</p></a>
-  <a class="card" href="base32/"><h3>Base32</h3><p>Base32 encode/decode (RFC 4648, UTF-8, batch)</p></a>
-  <a class="card" href="color-contrast/"><h3>Color Contrast</h3><p>WCAG contrast ratio (AA/AAA, preview)</p></a>
-  <a class="card" href="line-diff/"><h3>Line Diff</h3><p>Сравнить две строки — добавлено/удалено по строкам</p></a>
-
-    <a class="card" href="num-compare/"><h3>Num Compare</h3><p>Сравнить два числа</p></a>
-    <a class="card" href="csv-split/"><h3>CSV Split</h3><p>Разбить CSV на части по N строк</p></a>
-    <a class="card" href="text-join/"><h3>Text Join</h3><p>Объединить строки: разделитель, суффикс, префикс</p></a>
-    <a class="card" href="csv-dedup/"><h3>CSV Dedup</h3><p>Удалить дубликаты строк CSV (по колонке)</p></a>
-    <a class="card" href="csv-cols/"><h3>CSV Columns</h3><p>Выбрать колонки CSV — оставить нужные</p></a>
-    <a class="card" href="csv-to-md/"><h3>CSV → MD</h3><p>CSV в Markdown-таблицу</p></a>
-    <a class="card" href="phone-fmt/"><h3>Phone Fmt</h3><p>Форматирование телефонов: pretty, E.164, strip</p></a>
-    <a class="card" href="line-merge/"><h3>Line Merge</h3><p>Склеить переносы строк в абзацы</p></a>
-    <a class="card" href="word-len-sort/"><h3>Word Len Sort</h3><p>Слова по длине (asc/desc, dedup, min len)</p></a>
-    <a class="card" href="word-count/"><h3>Word Count</h3><p>Счётчик слов: слова, уникальные, средний размер, live</p></a>
-    <a class="card" href="json-flatten/"><h3>JSON Flatten</h3><p>Вложенный JSON → плоский (a.b.c, массивы a.0.b)</p></a>
-    <a class="card" href="url-parse/"><h3>URL Parse</h3><p>Разобрать URL: protocol, host, path, query, hash</p></a>
-    <a class="card" href="date-range/"><h3>Date Range</h3><p>Даты от..до: шаг, формат, будни, CSV/JSON</p></a>
-    <a class="card" href="url-to-markdown/"><h3>URL to MD</h3><p>URL → markdown-ссылки [текст](url), raw, batch</p></a>
-    <a class="card" href="text-wrap/"><h3>Text Wrap</h3><p>Перенос текста: по словам/символам, hanging indent, пустые строки</p></a>
-    <a class="card" href="email-gen/"><h3>Email Gen</h3><p>Генератор email: случайные, список, домены, dots/upper</p></a>
-    <a class="card" href="md-to-html/"><h3>MD to HTML</h3><p>Markdown → HTML: заголовки, списки, таблицы, code, ссылки</p></a>
-    <a class="card" href="slug-gen-text/"><h3>Slug Gen</h3><p>Текст → URL-slug: транслит RU→EN, дефисы, лимит длины</p></a>
-    <a class="card" href="json-split/"><h3>JSON Split</h3><p>JSON-массив → N частей: равные, по размеру, по одному. Скачать/копировать</p></a>
-    <a class="card" href="words-shuffle/"><h3>Words Shuffle</h3><p>Перемешать слова/строки: seed для воспроизводимости, копировать/скачать</p></a>
-    <a class="card" href="md-links-check/"><h3>MD Links Check</h3><p>Markdown → ссылки: дубли, http→https, внешние/внутренние, mailto</p></a>
-    <a class="card" href="line-remove/"><h3>Line Remove</h3><p>Удалить строки по номерам/regex (1,3,5-10)</p></a>
-    <a class="card" href="text-extract-emails/"><h3>Extract Emails</h3><p>Извлечь email из текста: dedup, plain/comma</p></a>
-    <a class="card" href="grayscale/"><h3>Grayscale</h3><p>Картинка → grayscale: drag-drop, интенсивность, PNG/JPEG/WebP</p></a>
-    <a class="card" href="text-dedent/"><h3>Text Dedent</h3><p>Убрать отступы из текста: auto/fixed indent</p></a>
-    <a class="card" href="html-table-from-csv/"><h3>CSV → HTML Table</h3><p>CSV → HTML-таблица: авто-разделитель, 3 стиля, quote-escape</p></a>
-    <a class="card" href="html-to-text/"><h3>HTML → Text</h3><p>HTML → чистый текст: без тегов, локально, copy/dl</p></a>
-    <a class="card" href="num-to-words/"><h3>Num to Words</h3><p>Число → словами (RU/EN): до 10¹⁸, copiar/sкачать</p></a>
-    <a class="card" href="url-gen/"><h3>URL Gen</h3><p>База + параметры → URL (encode/raw, hash, copy)</p></a>
-  </div>
+  <input type="text" class="search" id="search" placeholder="Поиск... (нап: json, csv, color)">
+  <div class="count" id="count"></div>
+  <div id="tools"></div>
 </div>
+<script>
+const tools = [
+  // Текст
+  { name:"Text Stats", href:"text-stats/", desc:"Статистика текста", cat:"text" },
+  { name:"Word Count", href:"word-count/", desc:"Счётчик слов", cat:"text" },
+  { name:"Word Freq", href:"word-freq/", desc:"Частотность слов", cat:"text" },
+  { name:"Case Conv", href:"case-conv/", desc:"Смена регистра", cat:"text" },
+  { name:"Text Dedup", href:"text-dedup/", desc:"Удалить дубликаты", cat:"text" },
+  { name:"Text Reverse", href:"text-reverse/", desc:"Перевернуть текст", cat:"text" },
+  { name:"Text Split", href:"text-split/", desc:"Разбить текст", cat:"text" },
+  { name:"Text Join", href:"text-join/", desc:"Объединить строки", cat:"text" },
+  { name:"Text Rotor", href:"text-rotor/", desc:"Caesar / rot13 / atbash", cat:"text" },
+  { name:"Text Normalize", href:"text-normalize/", desc:"Нормализация текста", cat:"text" },
+  { name:"Text Wrap", href:"text-wrap/", desc:"Перенос текста", cat:"text" },
+  { name:"Text Dedent", href:"text-dedent/", desc:"Убрать отступы", cat:"text" },
+  { name:"Line Num", href:"line-num/", desc:"Нумерация строк", cat:"text" },
+  { name:"Line Merge", href:"line-merge/", desc:"Склеить переносы", cat:"text" },
+  { name:"Line Diff", href:"line-diff/", desc:"Сравнить строки", cat:"text" },
+  { name:"Line Remove", href:"line-remove/", desc:"Удалить строки по номерам", cat:"text" },
+  { name:"Diff Text", href:"diff-text/", desc:"Сравнить два текста", cat:"text" },
+  { name:"Wordlist", href:"wordlist/", desc:"Слова из текста", cat:"text" },
+  { name:"Word Len Sort", href:"word-len-sort/", desc:"Слова по длине", cat:"text" },
+  { name:"Words Shuffle", href:"words-shuffle/", desc:"Перемешать слова", cat:"text" },
+  { name:"Lorem Gen", href:"lorem-gen/", desc:"Генератор lorem ipsum", cat:"text" },
+  { name:"Find & Replace", href:"text-replace/", desc:"Найти/заменить (regex)", cat:"text" },
+  { name:"Extract Emails", href:"text-extract-emails/", desc:"Извлечь email из текста", cat:"text" },
+  // JSON
+  { name:"JSON Fmt", href:"json-fmt/", desc:"JSON форматирование", cat:"json" },
+  { name:"JSON Merge", href:"json-merge/", desc:"Объединить JSON", cat:"json" },
+  { name:"JSON Path", href:"json-path/", desc:"Извлечь по JSON path", cat:"json" },
+  { name:"JSON Schema", href:"json-schema/", desc:"JSON Schema из данных", cat:"json" },
+  { name:"JSON Flatten", href:"json-flatten/", desc:"Вложенный → плоский", cat:"json" },
+  { name:"JSON Split", href:"json-split/", desc:"JSON-массив → N частей", cat:"json" },
+  // CSV
+  { name:"CSV→JSON", href:"csv-to-json/", desc:"Конвертер CSV→JSON", cat:"csv" },
+  { name:"JSON→CSV", href:"json-to-csv/", desc:"Конвертер JSON→CSV", cat:"csv" },
+  { name:"CSV→MD", href:"csv-to-md/", desc:"CSV в Markdown-таблицу", cat:"csv" },
+  { name:"CSV→HTML Table", href:"html-table-from-csv/", desc:"CSV → HTML-таблица", cat:"csv" },
+  { name:"Text→CSV", href:"text-to-csv/", desc:"Текст → CSV", cat:"csv" },
+  { name:"CSV Dedup", href:"csv-dedup/", desc:"Удалить дубликаты CSV", cat:"csv" },
+  { name:"CSV Split", href:"csv-split/", desc:"Разбить CSV на части", cat:"csv" },
+  { name:"CSV Columns", href:"csv-cols/", desc:"Выбрать колонки CSV", cat:"csv" },
+  // Конвертеры
+  { name:"Unit Conv", href:"unit-conv/", desc:"Конвертер единиц", cat:"conv" },
+  { name:"Base Conv", href:"base-conv/", desc:"Системы счисления", cat:"conv" },
+  { name:"Color Conv", href:"color-conv/", desc:"Конвертер цветов", cat:"conv" },
+  { name:"Roman Conv", href:"roman-conv/", desc:"Римские числа", cat:"conv" },
+  { name:"Angle Conv", href:"angle-conv/", desc:"Градусы/радианы/грады", cat:"conv" },
+  { name:"Num Format", href:"num-format/", desc:"Форматирование чисел", cat:"conv" },
+  { name:"Num to Words", href:"num-to-words/", desc:"Число → словами", cat:"conv" },
+  { name:"File Size", href:"file-size/", desc:"Конвертер единиц размера", cat:"conv" },
+  // Генераторы
+  { name:"Password Gen", href:"password-gen/", desc:"Генератор паролей", cat:"gen" },
+  { name:"UUID Gen", href:"uuid-gen/", desc:"Генератор UUID v4", cat:"gen" },
+  { name:"Slug Gen", href:"slug-gen/", desc:"Slug из текста", cat:"gen" },
+  { name:"Slug From URL", href:"slug-from-url/", desc:"Slug из URL", cat:"gen" },
+  { name:"QR Gen", href:"qr-gen/", desc:"QR из текста", cat:"gen" },
+  { name:"Hash Gen", href:"hash-gen/", desc:"Хеш-генератор", cat:"gen" },
+  { name:"Email Gen", href:"email-gen/", desc:"Генератор email", cat:"gen" },
+  { name:"Num Range", href:"num-range/", desc:"Числовая последовательность", cat:"gen" },
+  { name:"Date Range", href:"date-range/", desc:"Генератор дат", cat:"gen" },
+  // Код
+  { name:"HTML Escape", href:"html-escape/", desc:"Экранировать HTML", cat:"code" },
+  { name:"HTML Minify", href:"html-minify/", desc:"Минификация HTML/CSS/JS", cat:"code" },
+  { name:"HTML→Text", href:"html-to-text/", desc:"HTML → чистый текст", cat:"code" },
+  { name:"MD Preview", href:"md-preview/", desc:"Markdown → HTML", cat:"code" },
+  { name:"MD to HTML", href:"md-to-html/", desc:"Markdown → HTML", cat:"code" },
+  { name:"MD Links Check", href:"md-links-check/", desc:"Проверка ссылок в MD", cat:"code" },
+  { name:"Regex Test", href:"regex-test/", desc:"Тест регулярных", cat:"code" },
+  { name:"Cron Explain", href:"cron-explain/", desc:"Cron → plain English", cat:"code" },
+  // Цвет
+  { name:"Color Pick", href:"color-pick/", desc:"Пипетка цвета", cat:"color" },
+  { name:"Color Palette", href:"color-palette/", desc:"Палитра из цвета", cat:"color" },
+  { name:"Color Contrast", href:"color-contrast/", desc:"WCAG contrast ratio", cat:"color" },
+  { name:"Color Blind", href:"color-blind/", desc:"Симуляция дальтонизма", cat:"color" },
+  { name:"Color Blind Test", href:"color-blind-test/", desc:"Тест цвета (Исихара)", cat:"color" },
+  { name:"Hex→RGB", href:"hex2rgb/", desc:"HEX → rgb/rgba", cat:"color" },
+  // Сеть
+  { name:"URL Parse", href:"url-parse/", desc:"Разобрать URL", cat:"net" },
+  { name:"URL Encode", href:"url-encode/", desc:"URL-кодирование", cat:"net" },
+  { name:"URL Shortener", href:"url-shortener/", desc:"Визуальный shortener", cat:"net" },
+  { name:"URL Gen", href:"url-gen/", desc:"База + параметры → URL", cat:"net" },
+  { name:"URL to MD", href:"url-to-markdown/", desc:"URL → markdown-ссылки", cat:"net" },
+  { name:"IP Check", href:"ip-check/", desc:"Проверка IP-адреса", cat:"net" },
+  { name:"CIDR Calc", href:"cidr-calc/", desc:"IP/CIDR → сеть, маска", cat:"net" },
+  { name:"Phone Fmt", href:"phone-fmt/", desc:"Форматирование телефонов", cat:"net" },
+  // Дата
+  { name:"Timestamp", href:"timestamp-conv/", desc:"Конвертер timestamp", cat:"date" },
+  { name:"Time Ago", href:"time-ago/", desc:"«N дней назад»", cat:"date" },
+  { name:"Time Format", href:"time-format/", desc:"«2ч 30м 15с» ↔ секунды", cat:"date" },
+  { name:"Date Diff", href:"date-diff/", desc:"Разница между датами", cat:"date" },
+  // Числа
+  { name:"Num Pad", href:"num-pad/", desc:"Калькулятор", cat:"num" },
+  { name:"Num Compare", href:"num-compare/", desc:"Сравнить два числа", cat:"num" },
+  { name:"Percent Calc", href:"percent-calc/", desc:"Процентный калькулятор", cat:"num" },
+  { name:"Ohm Calc", href:"ohm-calc/", desc:"V, I, R, P", cat:"num" },
+  { name:"Digit Sum", href:"digit-sum/", desc:"Сумма цифр", cat:"num" },
+  // Изображения
+  { name:"Img Compress", href:"img-compress/", desc:"Сжать изображение", cat:"img" },
+  { name:"Text→PNG", href:"text-to-png/", desc:"Текст → PNG", cat:"img" },
+  { name:"Base64 Image", href:"base64-image/", desc:"Изображение ↔ base64", cat:"img" },
+  { name:"Grayscale", href:"grayscale/", desc:"Картинка → grayscale", cat:"img" },
+  { name:"Aspect Ratio", href:"aspect-ratio/", desc:"Соотношение сторон → W×H", cat:"img" },
+  // Base
+  { name:"Base64", href:"base64/", desc:"Encoder/decoder", cat:"base" },
+  { name:"Base64 URL", href:"base64-url/", desc:"Кодирование в base64url", cat:"base" },
+  { name:"Base32", href:"base32/", desc:"Base32 encode/decode", cat:"base" },
+  { name:"Base58", href:"base58/", desc:"Base58 (Bitcoin)", cat:"base" },
+  { name:"Bin Hex", href:"bin-hex/", desc:"Batch bin/dec/oct/hex", cat:"base" },
+  // Файлы
+  { name:"PDF Merge", href:"pdf-merge/", desc:"Объединить PDF", cat:"file" },
+  // Прочее
+  { name:"Char Info", href:"char-info/", desc:"Unicode-инспектор", cat:"misc" },
+  { name:"Emoji Pick", href:"emoji-pick/", desc:"Пикер эмодзи", cat:"misc" },
+];
+
+const cats = {
+  text: "Текст", json: "JSON", csv: "CSV", conv: "Конвертеры",
+  gen: "Генераторы", code: "Код", color: "Цвет", net: "Сеть",
+  date: "Дата", num: "Числа", img: "Изображения", base: "Кодирование",
+  file: "Файлы", misc: "Прочее"
+};
+
+const el = document.getElementById('tools');
+const search = document.getElementById('search');
+const count = document.getElementById('count');
+
+function render(filter) {
+  const q = (filter || '').toLowerCase();
+  el.innerHTML = '';
+  let shown = 0;
+  
+  for (const cat in cats) {
+    const items = tools.filter(t => t.cat === cat && 
+      (!q || t.name.toLowerCase().includes(q) || t.desc.toLowerCase().includes(q)));
+    if (!items.length) continue;
+    
+    const div = document.createElement('div');
+    div.className = 'cat';
+    div.innerHTML = `<h2>${cats[cat]}</h2><div class="grid"></div>`;
+    const grid = div.querySelector('.grid');
+    
+    items.forEach(t => {
+      const a = document.createElement('a');
+      a.className = 'card';
+      a.href = t.href;
+      a.innerHTML = `<h3>${t.name}</h3><p>${t.desc}</p>`;
+      grid.appendChild(a);
+      shown++;
+    });
+    el.appendChild(div);
+  }
+  
+  count.textContent = q ? `${shown} из ${tools.length}` : `${tools.length} тулз`;
+}
+
+search.addEventListener('input', () => render(search.value));
+render();
+</script>
 </body>
 </html>
