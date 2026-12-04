@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Base58 — encoder/decoder</title>
+<style>
+:root{--bg:#0f1115;--panel:#181b22;--accent:#4f8cff;--text:#e8eaf0;--muted:#8b91a0;--line:#2a2f3a;--ok:#3fb96b;--err:#e5484d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:24px 16px 48px}
+.wrap{max-width:760px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+p.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+input,textarea{width:100%;background:#0d0f13;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:12px;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+input:focus,textarea:focus{outline:none;border-color:var(--accent)}
+.seg{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.seg button{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px 16px;font:inherit;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+button.ghost:hover{border-color:var(--accent);filter:none}
+.out{background:#0d0f13;border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.7 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto;min-height:44px}
+.out .err{color:var(--err)}
+.out .ok{color:var(--ok)}
+.copy-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ok);color:#fff;padding:8px 18px;border-radius:20px;opacity:0;transition:all .25s;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
+.checks{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.checks label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin:0}
+select{background:#0d0f13;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:8px 10px;font:inherit}
+select:focus{outline:none;border-color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Base58 — encoder/decoder</h1>
+  <p class="sub">Кодирует / декодирует строки в Base58. Одна строка = одно значение. 0 deps.</p>
+
+  <div class="card">
+    <div class="seg" id="mode">
+      <button data-m="enc" class="on">Текст → Base58</button>
+      <button data-m="dec">Base58 → Текст</button>
+    </div>
+    <label id="inlabel">Вход (текст)</label>
+    <textarea id="in" rows="5" placeholder="Привет&#10;Hello world&#10;2024-12-04"></textarea>
+    <p class="hint" id="hint">Байты текста → строка Base58. Алфавит без 0, O, I, l (Bitcoin).</p>
+    <div class="checks">
+      <label><input type="checkbox" id="c-check" checked> контрольная сумма FNV1a (4 байта, как у Bitcoin)</label>
+    </div>
+    <div class="copy-row">
+      <button id="conv">Конвертировать</button>
+      <button id="clear" class="ghost">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>Результат</label>
+    <div class="out" id="out">—</div>
+    <div class="copy-row">
+      <button id="copy">Копировать</button>
+      <button id="dl" class="ghost">Скачать .txt</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast">Скопировано</div>
+<script>
+const $=id=>document.getElementById(id);
+const toastEl=$('toast');let toastT;
+function toast(msg){toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('show'),1500);}
+function copy(text,msg){
+  const done=()=>toast(msg||'Скопировано');
+  const fail=()=>toast('Не удалось скопировать');
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done,fail);}
+  else{
+    const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy')?done():fail();}catch(e){fail();}
+    document.body.removeChild(ta);
+  }
+}
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+const B58='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const B58MAP={};for(let i=0;i<B58.length;i++)B58MAP[B58[i]]=i;
+
+function fnv1a(bytes){
+  let h=0x811c9dc5;
+  for(let i=0;i<bytes.length;i++){
+    h^=bytes[i];
+    h=Math.imul(h,0x01000193)>>>0;
+  }
+  return h>>>0;
+}
+function bytesToB58(bytes){
+  let n=0n;
+  for(let i=0;i<bytes.length;i++)n=n*256n+BigInt(bytes[i]);
+  let s='';
+  while(n>0n){s=B58[Number(n%58n)]+s;n/=58n;}
+  let zeros=0;
+  for(let i=0;i<bytes.length&&bytes[i]===0;i++)zeros++;
+  return '1'.repeat(zeros)+s;
+}
+function b58ToBytes(str){
+  let n=0n;
+  for(let i=0;i<str.length;i++){
+    const d=B58MAP[str[i]];
+    if(d===undefined)throw new Error('bad char: '+str[i]);
+    n=n*58n+BigInt(d);
+  }
+  const bytes=[];
+  while(n>0n){bytes.unshift(Number(n%256n));n/=256n;}
+  let zeros=0;
+  for(let i=0;i<str.length&&str[i]==='1';i++)zeros++;
+  for(let i=0;i<zeros;i++)bytes.unshift(0);
+  return bytes;
+}
+function enc(text,check){
+  let bytes=Array.from(new TextEncoder().encode(text));
+  if(check){
+    const h=fnv1a(bytes);
+    bytes=bytes.concat([(h>>>24)&255,(h>>>16)&255,(h>>>8)&255,h&255]);
+  }
+  return bytesToB58(bytes);
+}
+function dec(str,check){
+  let bytes=b58ToBytes(str);
+  if(check){
+    if(bytes.length<4)throw new Error('слишком коротко для checksum');
+    const data=bytes.slice(0,bytes.length-4);
+    const got=(bytes[bytes.length-4]<<24|bytes[bytes.length-3]<<16|bytes[bytes.length-2]<<8|bytes[bytes.length-1])>>>0;
+    const want=fnv1a(data)>>>0;
+    if(got!==want)throw new Error('checksum не совпадает');
+    bytes=data;
+  }
+  return new TextDecoder('utf-8',{fatal:false}).decode(Uint8Array.from(bytes));
+}
+
+let mode='enc';
+const modeBtns=$('mode').querySelectorAll('button');
+function setMode(m){
+  mode=m;
+  modeBtns.forEach(b=>b.classList.toggle('on',b.dataset.m===m));
+  $('inlabel').textContent=m==='enc'?'Вход (текст)':'Вход (Base58)';
+  $('in').placeholder=m==='enc'?'Привет\nHello world\n2024-12-04':'5i9i3i3i1i1i\n1i2i3i4i5i\n6i7i8i9i';
+  $('hint').textContent=m==='enc'?'Байты текста → строка Base58. Алфавит без 0, O, I, l (Bitcoin).':'Строка Base58 → байты текста. Если включён checksum — проверяется FNV1a.';
+  conv();
+}
+modeBtns.forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.m)));
+
+let lastText='';
+function conv(){
+  const raw=$('in').value;
+  const out=$('out');
+  if(!raw.trim()){out.textContent='—';lastText='';return;}
+  const check=$('c-check').checked;
+  const lines=raw.split(/\r?\n/).filter(l=>l.trim());
+  const rows=[];const bad=[];
+  for(const ln of lines){
+    const t=ln.trim();
+    try{
+      const res=mode==='enc'?enc(t,check):dec(t,check);
+      rows.push(t+' → '+res);
+    }catch(e){
+      bad.push(t+' — '+e.message);
+    }
+  }
+  let html='';
+  if(rows.length)html+=rows.map(r=>'<div class="ok">'+esc(r)+'</div>').join('\n');
+  if(bad.length)html+=(html?'\n':'')+'<div class="err">'+bad.map(esc).join('\n')+'</div>';
+  if(!rows.length&&!bad.length)html='—';
+  out.innerHTML=html;
+  lastText=rows.map(r=>r.split(' → ').slice(1).join(' → ')).join('\n');
+}
+
+$('in').addEventListener('input',conv);
+$('conv').addEventListener('click',conv);
+$('c-check').addEventListener('change',conv);
+$('clear').addEventListener('click',()=>{$('in').value='';out.textContent='—';lastText='';});
+$('copy').addEventListener('click',()=>{if(!lastText){toast('Нечего копировать');return;}copy(lastText);});
+$('dl').addEventListener('click',()=>{
+  if(!lastText){toast('Нечего скачивать');return;}
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([lastText],{type:'text/plain'}));
+  a.download='base58.txt';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+});
+conv();
+</script>
+</body>
+</html>
