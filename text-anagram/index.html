@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Анаграммы</title>
+<style>
+:root{--bg:#0f1115;--panel:#181c24;--text:#e6e9ef;--muted:#8b93a3;--accent:#4f8cff;--ok:#3fb96f;--warn:#e0a83b;--border:#2a3040}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);padding:24px 16px}
+.wrap{max-width:860px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px}
+textarea{width:100%;min-height:80px;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font:14px/1.5 monospace;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:12px}
+label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+input[type=number]{width:90px;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px}
+button{background:var(--accent);border:none;color:#fff;padding:8px 16px;border-radius:8px;font-size:14px;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+button.sec{background:#2a3040}
+.output{font:14px/1.6 monospace;background:#10141b;border:1px solid var(--border);border-radius:8px;padding:12px;min-height:44px;white-space:pre-wrap;word-break:break-word;color:var(--ok)}
+.stat{color:var(--muted);font-size:13px;margin-top:8px}
+.stat b{color:var(--text)}
+.err{color:var(--warn)}
+.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;align-items:center}
+.copy-ok{color:var(--ok);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Анаграммы</h1>
+<p class="sub">Все анаграммы слова/фразы из заданной длины. Дубликаты убираются, результат сортируется. Копирование и скачивание.</p>
+
+<div class="panel">
+<textarea id="src" placeholder="Одно слово или фраза — из её букв (без пробелов/знаков) строятся анаграммы. Напр.: listen, aeiou, абракадабра"></textarea>
+<div class="row">
+<label><input type="checkbox" id="lower" checked> нижний регистр</label>
+<label>лимит результатов <input type="number" id="maxres" value="5000" min="1" max="100000"></label>
+</div>
+<div class="btns">
+<button id="go">Найти анаграммы</button>
+<button class="sec" id="copy">Копировать</button>
+<button class="sec" id="dl">Скачать .txt</button>
+<button class="sec" id="clear">Очистить</button>
+<span class="copy-ok" id="msg"></span>
+</div>
+<div class="output" id="out"></div>
+<div class="stat" id="stat"></div>
+</div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+function letters(){
+ let s = $('src').value;
+ if(!$('lower').checked){/* keep case distinct */}
+ else s = s.toLowerCase();
+ // drop spaces and non-letter/digit/punct? keep letters+digits only, drop whitespace
+ s = s.replace(/\s+/g,'');
+ return s;
+}
+// Count characters
+function counts(s){
+ const m = new Map();
+ for(const ch of s){ m.set(ch,(m.get(ch)||0)+1); }
+ return m;
+}
+function run(){
+ const src = letters();
+ if(!src){ $('out').textContent=''; $('stat').textContent=''; return; }
+ if(/[^\p{L}\p{N}]/u.test(src)){
+   $('out').classList.add('err');
+   $('out').textContent = 'В input есть знаки, не буквы/цифры: '+src;
+   $('stat').textContent='Используйте только буквы и цифры (пробелы игнорируются).';
+   return;
+ }
+ $('out').classList.remove('err');
+ const target = counts(src);
+ const res = [];
+ const max = parseInt($('maxres').value,10)||5000;
+ // backtracking: build permutations respecting counts, dedup via a set
+ const seen = new Set();
+ const arr = [...src];
+ const used = new Array(arr.length).fill(false);
+ const cur = [];
+ let stop = false;
+ function bt(){
+   if(stop) return;
+   if(cur.length === arr.length){
+     const w = cur.join('');
+     if(!seen.has(w)){ seen.add(w); res.push(w); if(res.length>=max){ stop=true; } }
+     return;
+   }
+   // avoid duplicate branches: for each position, only use the first unused of identical chars
+   const lastUsed = new Map();
+   for(let i=0;i<arr.length;i++){
+     if(used[i]) continue;
+     const c = arr[i];
+     if(lastUsed.has(c)) continue; // same char already tried at this depth
+     lastUsed.set(c,true);
+     used[i]=true; cur.push(c);
+     bt();
+     cur.pop(); used[i]=false;
+     if(stop) return;
+   }
+ }
+ bt();
+ const totalPossible = seen.size;
+ res.sort();
+ $('out').textContent = res.join('\n');
+ let extra = stop ? ` — показано первых ${max}` : '';
+ $('stat').innerHTML = `Найдено: <b>${totalPossible}</b>${extra} из букв <b>${JSON.stringify(src)}</b>`;
+}
+function copy(){
+ const t = $('out').textContent;
+ if(!t){ $('msg').textContent='пусто'; return; }
+ navigator.clipboard.writeText(t).then(()=>{ $('msg').textContent='скопировано'; setTimeout(()=>$('msg').textContent='',1500); });
+}
+function dl(){
+ const t = $('out').textContent;
+ if(!t) return;
+ const blob = new Blob([t],{type:'text/plain'});
+ const a = document.createElement('a');
+ a.href = URL.createObjectURL(blob);
+ a.download = 'anagrams.txt';
+ a.click();
+ URL.revokeObjectURL(a.href);
+}
+$('go').addEventListener('click',run);
+$('copy').addEventListener('click',copy);
+$('dl').addEventListener('click',dl);
+$('clear').addEventListener('click',()=>{ $('src').value=''; $('out').textContent=''; $('stat').textContent=''; });
+$('src').addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.ctrlKey) run(); });
+run();
+</script>
+</body>
+</html>
