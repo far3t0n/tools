@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HTML Minify — минификация HTML/CSS/JS</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:860px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select, input[type=checkbox] { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+textarea { width:100%; min-height:220px; background:#12141a; color:var(--fg); border:1px solid #262a33; border-radius:8px; padding:12px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; resize:vertical; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:320px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre-wrap; word-break:break-word; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+@media (max-width:720px) { .grid2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>HTML Minify</h1>
+  <p class="sub">Минификация HTML, CSS и JS. Локально, без сети.</p>
+
+  <div class="card">
+    <div class="row" style="margin-top:0">
+      <label>Тип
+        <select id="lang">
+          <option value="html" selected>HTML</option>
+          <option value="css">CSS</option>
+          <option value="js">JS</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="keepSafe" checked> Удалять только безопасные комментарии</label>
+    </div>
+    <div class="row">
+      <button id="minify">Минифицировать</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="dl" disabled>Скачать</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3 style="margin:0 0 10px; font-size:14px; color:var(--mut)">Вход</h3>
+      <textarea id="inp" placeholder="Вставьте HTML/CSS/JS…"></textarea>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin:0 0 10px">
+        <h3 style="margin:0; font-size:14px; color:var(--mut)">Результат</h3>
+        <div class="status" id="status"></div>
+      </div>
+      <pre id="out">—</pre>
+      <div class="stats" id="stats"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), langSel = $('lang'), out = $('out'), status = $('status'), stats = $('stats');
+let result = '';
+
+function minifyHTML(src) {
+  return src
+    .replace(/<!--(?!\[if)[\s\S]*?-->/g, '')
+    .replace(/>\s+</g, '><')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([<>])/g, '$1')
+    .trim();
+}
+function minifyCSS(src) {
+  return src
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s*([{}:;,])\s*/g, '$1')
+    .replace(/;}/g, '}')
+    .trim();
+}
+function minifyJS(src, keepSafe) {
+  let s = src;
+  if (keepSafe) {
+    s = s.replace(/\/\*[\s\S]*?\*\//g, '');
+    s = s.replace(/^\s*\/\/[^\n]*$/gm, '');
+  }
+  let outStr = '';
+  let inStr = null;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i], n = s[i+1] || '';
+    if (inStr) {
+      outStr += c;
+      if (c === '\\') { outStr += n; i++; }
+      else if (c === inStr) inStr = null;
+      continue;
+    }
+    if (c === '"' || c === "'" || c === '`') { inStr = c; outStr += c; continue; }
+    if (c === '/' && n === '/') {
+      let j = s.indexOf('\n', i);
+      if (j === -1) j = s.length; else i = j;
+      continue;
+    }
+    if (c === '/' && n === '*') {
+      let j = s.indexOf('*/', i + 2);
+      if (j === -1) j = s.length - 2;
+      i = j + 1;
+      continue;
+    }
+    if (/\s/.test(c)) {
+      const prevChar = s[i-1] || '';
+      if (/[A-Za-z0-9_$]/.test(prevChar) && /[A-Za-z0-9_$]/.test(n)) outStr += ' ';
+    } else {
+      outStr += c;
+    }
+  }
+  return outStr.replace(/\s{2,}/g,' ').trim();
+}
+
+function run() {
+  const src = inp.value;
+  if (!src.trim()) { status.textContent = 'Вставьте код'; status.className = 'status bad'; out.textContent = '—'; stats.textContent=''; result=''; $('copy').disabled = $('dl').disabled = true; return; }
+  try {
+    const t0 = performance.now();
+    if (langSel.value === 'html') result = minifyHTML(src);
+    else if (langSel.value === 'css') result = minifyCSS(src);
+    else result = minifyJS(src, $('keepSafe').checked);
+    const ms = (performance.now() - t0).toFixed(1);
+    const before = src.length, after = result.length;
+    const saved = after >= before ? 0 : before - after;
+    const pct = before ? Math.round((1 - after / before) * 100) : 0;
+    out.textContent = result;
+    status.textContent = 'Готово за ' + ms + ' мс';
+    status.className = 'status ok';
+    stats.textContent = before + ' → ' + after + ' символов, ' + (saved ? '−' + saved + ' (' + pct + '%)' : 'без изменений');
+    $('copy').disabled = $('dl').disabled = false;
+  } catch (e) {
+    status.textContent = 'Ошибка: ' + e.message;
+    status.className = 'status bad';
+  }
+}
+
+$('minify').onclick = run;
+$('clear').onclick = () => { inp.value = ''; out.textContent = '—'; status.textContent = ''; stats.textContent = ''; result = ''; $('copy').disabled = $('dl').disabled = true; };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(result); status.textContent = 'Скопировано'; status.className='status ok'; } catch(e) { status.textContent='Не удалось скопировать'; status.className='status bad'; } };
+$('dl').onclick = () => {
+  const ext = {html:'html', css:'css', js:'js'}[langSel.value];
+  const blob = new Blob([result], {type: 'text/plain'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'minified.' + ext;
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+</script>
+</body>
+</html>

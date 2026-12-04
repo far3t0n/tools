@@ -1,187 +1,62 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>tools</title>
-    <style>
-        :root {
-            --bg: #000;
-            --green: #00ff41;
-            --green-dim: #008f11;
-        }
-        * { margin: 0; padding: 0; box-sizing: border-box; }
-        html, body { height: 100vh; overflow: hidden; }
-        body {
-            background: var(--bg);
-            color: var(--green);
-            font-family: 'Courier New', monospace;
-            padding: 16px;
-            font-size: 14px;
-            line-height: 1.5;
-        }
-        .terminal {
-            height: 100%;
-            display: flex;
-            flex-direction: column;
-        }
-        .output {
-            flex: 1;
-            overflow-y: auto;
-        }
-        .line { margin-bottom: 4px; }
-        .header {
-            color: var(--green);
-            font-weight: bold;
-            margin-bottom: 12px;
-        }
-        .tool-list { margin-left: 8px; }
-        .tool-item {
-            display: inline-block;
-            margin-right: 16px;
-            margin-bottom: 4px;
-            color: var(--green);
-            text-decoration: none;
-            cursor: pointer;
-        }
-        .tool-item:hover {
-            color: #fff;
-            text-shadow: 0 0 8px var(--green);
-        }
-        .input-line {
-            display: flex;
-            align-items: center;
-            margin-top: 12px;
-            border-top: 1px solid var(--green-dim);
-            padding-top: 8px;
-        }
-        .prompt {
-            color: var(--green);
-            margin-right: 8px;
-        }
-        input {
-            background: transparent;
-            border: none;
-            color: var(--green);
-            font-family: inherit;
-            font-size: inherit;
-            flex: 1;
-            outline: none;
-        }
-        .help {
-            color: var(--green-dim);
-            margin-top: 8px;
-        }
-    </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tools — маленькие веб-тулзы</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:960px; margin:0 auto; }
+h1 { font-size:22px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:14px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:14px; text-decoration:none; color:var(--fg); transition: border-color .15s, transform .1s; }
+.card:hover { border-color:var(--acc); transform:translateY(-2px); }
+.card h3 { margin:0 0 4px; font-size:14px; }
+.card p { margin:0; font-size:12px; color:var(--mut); }
+</style>
 </head>
 <body>
-    <div class="terminal">
-        <div class="output" id="output">
-            <div class="line header">╔══════════════════════════════════════╗</div>
-            <div class="line header">║         TOOLS v0.1                  ║</div>
-            <div class="line header">╚══════════════════════════════════════╝</div>
-            <div class="line"> </div>
-            <div class="line">Доступные тулзы:</div>
-            <div class="tool-list" id="tool-list"></div>
-            <div class="line help"> </div>
-            <div class="line help">Команды: ls, help, clear</div>
-        </div>
-        <div class="input-line">
-            <span class="prompt">user@tools:~$</span>
-            <input type="text" id="cmd" autocomplete="off">
-        </div>
-    </div>
-    <script>
-        const tools = [
-            { name: 'pdf-merge', desc: 'Объединить PDF', path: 'pdf-merge/' },
-            { name: 'qr-gen', desc: 'QR из текста', path: 'qr-gen/' },
-            { name: 'json-fmt', desc: 'JSON форматирование', path: 'json-fmt/' },
-            { name: 'color-pick', desc: 'Пипетка цвета', path: 'color-pick/' },
-            { name: 'base64', desc: 'Base64 код/декод', path: 'base64/' },
-            { name: 'password-gen', desc: 'Генератор паролей', path: 'password-gen/' },
-            { name: 'slug-gen', desc: 'Slug из текста (транслит)', path: 'slug-gen/' },
-            { name: 'uuid-gen', desc: 'UUID v4 генератор', path: 'uuid-gen/' },
-            { name: 'text-stats', desc: 'Статистика текста', path: 'text-stats/' },
-            { name: 'hash-gen', desc: 'Хеш SHA-1/256/512', path: 'hash-gen/' },
-            { name: 'csv-to-json', desc: 'CSV в JSON', path: 'csv-to-json/' },
-            { name: 'timestamp-conv', desc: 'Timestamp конвертер', path: 'timestamp-conv/' },
-            { name: 'url-encode', desc: 'URL код/декод', path: 'url-encode/' },
-            { name: 'json-to-csv', desc: 'JSON в CSV', path: 'json-to-csv/' },
-            { name: 'file-size', desc: 'Размер файла (Б/КБ/МБ/ГБ)', path: 'file-size/' },
-            { name: 'time-ago', desc: '«N дней назад» из даты', path: 'time-ago/' },
-            { name: 'wordlist', desc: 'Слова из текста → отсортированный список', path: 'wordlist/' },
-            { name: 'case-conv', desc: 'Смена регистра текста', path: 'case-conv/' },
-            { name: 'lorem-gen', desc: 'Генератор lorem ipsum', path: 'lorem-gen/' },
-            { name: 'diff-text', desc: 'Сравнение двух текстов', path: 'diff-text/' },
-            { name: 'base-conv', desc: 'Конвертер систем счисления (2/8/10/16)', path: 'base-conv/' },
-            { name: 'regex-test', desc: 'Тест регулярных выражений', path: 'regex-test/' },
-            { name: 'text-to-png', desc: 'Текст в PNG-картинку', path: 'text-to-png/' },
-            { name: 'color-conv', desc: 'Конвертер цветов (HEX/RGB/HSL)', path: 'color-conv/' },
-            { name: 'text-counter', desc: 'Счётчик символов/слов/знаков (лимиты)', path: 'text-counter/' },
-            { name: 'json-merge', desc: 'JSON merge (deep)', path: 'json-merge/' },
-            { name: 'url-shortener', desc: 'URL сократить и проверить', path: 'url-shortener/' },
-            { name: 'text-dedup', desc: 'Удалить дубликаты строк', path: 'text-dedup/' },
-            { name: 'img-compress', desc: 'Сжать изображение (WebP/PNG)', path: 'img-compress/' },
-            { name: 'json-schema', desc: 'JSON Schema из данных', path: 'json-schema/' },
-            { name: 'html-escape', desc: 'HTML спецсимволы → экранирование', path: 'html-escape/' },
-            { name: 'ip-check', desc: 'IP-адрес: IPv4/IPv6, приват/публ, CIDR', path: 'ip-check/' }
-        ];
-
-        const output = document.getElementById('output');
-        const cmdInput = document.getElementById('cmd');
-        const toolList = document.getElementById('tool-list');
-
-        tools.forEach(t => {
-            const span = document.createElement('span');
-            span.className = 'tool-item';
-            span.textContent = t.name;
-            span.onclick = () => window.location.href = t.path;
-            toolList.appendChild(span);
-        });
-
-        function printLine(text, cls = '') {
-            const div = document.createElement('div');
-            div.className = 'line ' + cls;
-            div.textContent = text;
-            output.appendChild(div);
-            output.scrollTop = output.scrollHeight;
-        }
-
-        function execute(cmd) {
-            const parts = cmd.trim().split(' ');
-            const command = parts[0];
-
-            if (command === 'clear' || command === 'cls') {
-                output.innerHTML = '';
-            } else if (command === 'help' || command === '?') {
-                printLine('Команды:');
-                printLine('  ls       - список тулзов');
-                printLine('  help     - эта справка');
-                printLine('  clear    - очистить экран');
-                printLine('  <тулза>  - открыть тулзу');
-            } else if (command === 'ls' || command === 'ls -la') {
-                printLine('total ' + tools.length);
-                tools.forEach(t => {
-                    printLine('drwxr-xr-x  user  user  ' + t.name.padEnd(12) + ' ' + t.desc);
-                });
-            } else if (tools.find(t => t.name === command)) {
-                window.location.href = tools.find(t => t.name === command).path;
-            } else if (command) {
-                printLine(command + ': command not found');
-                printLine('Введите "help" для списка команд');
-            }
-        }
-
-        cmdInput.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter') {
-                const cmd = cmdInput.value;
-                printLine('user@tools:~$ ' + cmd);
-                execute(cmd);
-                cmdInput.value = '';
-            }
-        });
-
-        cmdInput.focus();
-    </script>
+<div class="wrap">
+  <h1>Tools</h1>
+  <p class="sub">Маленькие веб-тулзы. Vanilla JS, без зависимостей, локально.</p>
+  <div class="grid">
+    <a class="card" href="pdf-merge/"><h3>PDF Merge</h3><p>Объединить PDF</p></a>
+    <a class="card" href="qr-gen/"><h3>QR Gen</h3><p>QR из текста</p></a>
+    <a class="card" href="json-fmt/"><h3>JSON Fmt</h3><p>JSON форматирование</p></a>
+    <a class="card" href="color-pick/"><h3>Color Pick</h3><p>Пипетка цвета</p></a>
+    <a class="card" href="base64/"><h3>Base64</h3><p>Encoder/decoder</p></a>
+    <a class="card" href="password-gen/"><h3>Password Gen</h3><p>Генератор паролей</p></a>
+    <a class="card" href="slug-gen/"><h3>Slug Gen</h3><p>Slug из текста</p></a>
+    <a class="card" href="uuid-gen/"><h3>UUID Gen</h3><p>Генератор UUID v4</p></a>
+    <a class="card" href="text-stats/"><h3>Text Stats</h3><p>Статистика текста</p></a>
+    <a class="card" href="hash-gen/"><h3>Hash Gen</h3><p>Хеш-генератор</p></a>
+    <a class="card" href="csv-to-json/"><h3>CSV→JSON</h3><p>Конвертер CSV→JSON</p></a>
+    <a class="card" href="timestamp-conv/"><h3>Timestamp</h3><p>Конвертер timestamp</p></a>
+    <a class="card" href="url-encode/"><h3>URL Encode</h3><p>URL-кодирование</p></a>
+    <a class="card" href="json-to-csv/"><h3>JSON→CSV</h3><p>JSON→CSV</p></a>
+    <a class="card" href="file-size/"><h3>File Size</h3><p>Конвертер единиц</p></a>
+    <a class="card" href="time-ago/"><h3>Time Ago</h3><p>«N дней назад»</p></a>
+    <a class="card" href="wordlist/"><h3>Wordlist</h3><p>Слова из текста</p></a>
+    <a class="card" href="case-conv/"><h3>Case Conv</h3><p>Смена регистра</p></a>
+    <a class="card" href="lorem-gen/"><h3>Lorem Gen</h3><p>Генератор lorem ipsum</p></a>
+    <a class="card" href="diff-text/"><h3>Diff Text</h3><p>Сравнить два текста</p></a>
+    <a class="card" href="base-conv/"><h3>Base Conv</h3><p>Системы счисления</p></a>
+    <a class="card" href="regex-test/"><h3>Regex Test</h3><p>Тест регулярных</p></a>
+    <a class="card" href="text-to-png/"><h3>Text→PNG</h3><p>Текст → PNG</p></a>
+    <a class="card" href="color-conv/"><h3>Color Conv</h3><p>Конвертер цветов</p></a>
+    <a class="card" href="text-counter/"><h3>Text Counter</h3><p>Счётчик символов</p></a>
+    <a class="card" href="json-merge/"><h3>JSON Merge</h3><p>Объединить JSON</p></a>
+    <a class="card" href="url-shortener/"><h3>URL Shortener</h3><p>Визуальный shortener</p></a>
+    <a class="card" href="text-dedup/"><h3>Text Dedup</h3><p>Удалить дубликаты</p></a>
+    <a class="card" href="img-compress/"><h3>Img Compress</h3><p>Сжать изображение</p></a>
+    <a class="card" href="json-schema/"><h3>JSON Schema</h3><p>JSON Schema из данных</p></a>
+    <a class="card" href="html-escape/"><h3>HTML Escape</h3><p>Экранировать HTML</p></a>
+    <a class="card" href="ip-check/"><h3>IP Check</h3><p>Проверка IP-адреса</p></a>
+    <a class="card" href="html-minify/"><h3>HTML Minify</h3><p>Минификация HTML/CSS/JS</p></a>
+  </div>
+</div>
 </body>
 </html>
