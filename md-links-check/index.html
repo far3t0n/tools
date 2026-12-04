@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MD Links Check</title>
+<style>
+:root{--bg:#0f1115;--panel:#181c24;--text:#e6e9ef;--muted:#8b93a3;--accent:#4f8cff;--ok:#3fb96f;--warn:#e0a83d;--err:#e05d5d;--border:#2a3040}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);padding:24px 16px}
+.wrap{max-width:820px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px}
+textarea{width:100%;min-height:140px;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font:13px/1.5 monospace;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:12px}
+label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);cursor:pointer}
+.output{font:13px/1.6 monospace;background:#10141b;border:1px solid var(--border);border-radius:8px;padding:12px;min-height:60px;max-height:400px;overflow:auto;white-space:pre-wrap}
+.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+button{background:var(--accent);border:none;color:#fff;padding:8px 16px;border-radius:8px;font-size:14px;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+button.sec{background:#2a3040}
+.msg{font-size:13px;align-self:center}
+.msg.ok{color:var(--ok)}
+.msg.err{color:var(--err)}
+.stats{display:flex;gap:16px;margin-bottom:12px;font-size:14px}
+.stats span{padding:3px 10px;border-radius:6px}
+.st-total{background:#2a3040;color:var(--text)}
+.st-dup{background:#3a3020;color:var(--warn)}
+.st-http{background:#20303a;color:var(--accent)}
+.st-external{background:#20302a;color:var(--ok)}
+.st-internal{background:#2a3040;color:var(--muted)}
+.link-item{padding:4px 0;border-bottom:1px solid var(--border)}
+.link-item .tag{font-size:11px;padding:1px 6px;border-radius:4px;margin-right:6px}
+.tag-dup{background:#3a3020;color:var(--warn)}
+.tag-http{background:#20303a;color:var(--accent)}
+.tag-ext{background:#20302a;color:var(--ok)}
+.tag-int{background:#2a3040;color:var(--muted)}
+.tag-mail{background:#2a2030;color:#b08fff}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>MD Links Check</h1>
+<p class="sub">Markdown-документ → список ссылок: дубликаты, http→https, внешние/внутренние, mailto. Скачать/копировать.</p>
+
+<div class="panel">
+<textarea id="src" placeholder="# Документ
+[сайт](https://example.com)
+[ещё](http://example.com/page)
+[локальный](./docs/readme.md)
+[почта](mailto:a@b.c)
+[сайт ещё раз](https://example.com)
+[якорь](#section)
+![картинка](https://img.example.com/pic.png)"></textarea>
+<div class="row">
+<label><input type="checkbox" id="flagdup" checked> дубликаты</label>
+<label><input type="checkbox" id="flaghttp" checked> http→https</label>
+<label><input type="checkbox" id="includeimg" checked> картинки ![]()</label>
+</div>
+<div class="stats" id="stats"></div>
+<div class="output" id="out"></div>
+<div class="btns">
+<button class="sec" id="copy">Копировать</button>
+<button class="sec" id="dl">Скачать (.md)</button>
+<span class="msg" id="msg"></span>
+</div>
+</div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let resultLines = [];
+let allLinks = [];
+
+function extractLinks(md, includeImg){
+  const links = [];
+  // [text](url) and [text](url "title")
+  const re = /(!?)\[[^\]]*\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g;
+  let m;
+  while((m = re.exec(md)) !== null){
+    const isImg = m[1] === '!';
+    if(isImg && !includeImg) continue;
+    links.push({url: m[2], isImg});
+  }
+  // autolinks <https://...>
+  const re2 = /<((?:https?|ftp):\/\/[^>\s]+)>/g;
+  while((m = re2.exec(md)) !== null){
+    links.push({url: m[1], isImg: false});
+  }
+  return links;
+}
+
+function classify(url){
+  if(/^mailto:/i.test(url)) return 'mailto';
+  if(/^https?:\/\//i.test(url)) return 'external';
+  if(/^#/i.test(url)) return 'anchor';
+  return 'internal';
+}
+
+function run(){
+  const md = $('src').value;
+  const flagDup = $('flagdup').checked;
+  const flagHttp = $('flaghttp').checked;
+  const includeImg = $('includeimg').checked;
+  $('msg').textContent = '';
+  $('msg').className = 'msg';
+
+  if(!md.trim()){
+    $('out').textContent = '';
+    $('stats').innerHTML = '';
+    resultLines = [];
+    allLinks = [];
+    return;
+  }
+
+  const links = extractLinks(md, includeImg);
+  if(links.length === 0){
+    $('out').textContent = 'Ссылок не найдено.';
+    $('stats').innerHTML = '';
+    resultLines = [];
+    allLinks = [];
+    return;
+  }
+
+  // count occurrences
+  const urlCount = {};
+  links.forEach(l => { urlCount[l.url] = (urlCount[l.url] || 0) + 1; });
+
+  const hasDup = Object.values(urlCount).some(c => c > 1);
+  const hasHttp = flagHttp && links.some(l => /^http:\/\//i.test(l.url));
+
+  const byClass = {external: 0, internal: 0, anchor: 0, mailto: 0};
+  links.forEach(l => { byClass[classify(l.url)]++; });
+
+  $('stats').innerHTML =
+    `<span class="st-total">${links.length} ссылок</span>` +
+    (hasDup ? `<span class="st-dup">${Object.values(urlCount).filter(c=>c>1).reduce((a,b)=>a+b,0)} с дублями</span>` : '') +
+    (hasHttp ? `<span class="st-http">${links.filter(l=>/^http:\/\//i.test(l.url)).length} http</span>` : '') +
+    `<span class="st-external">${byClass.external} внешних</span>` +
+    `<span class="st-internal">${byClass.internal + byClass.anchor} внутренних</span>`;
+
+  const lines = [];
+  const html = [];
+  let dupNum = 0, httpNum = 0;
+
+  links.forEach(l => {
+    const cls = classify(l.url);
+    const isDup = flagDup && urlCount[l.url] > 1;
+    const isHttp = flagHttp && /^http:\/\//i.test(l.url);
+    let tags = [];
+    let text = l.url;
+
+    if(cls === 'mailto') tags.push('<span class="tag tag-mail">MAILTO</span>');
+    else if(cls === 'anchor') tags.push('<span class="tag tag-int">ANCHOR</span>');
+    else if(cls === 'internal') tags.push('<span class="tag tag-int">LOCAL</span>');
+    else tags.push('<span class="tag tag-ext">EXT</span>');
+
+    if(isDup){ dupNum++; tags.push(`<span class="tag tag-dup">x${urlCount[l.url]}</span>`); }
+    if(isHttp){
+      httpNum++;
+      tags.push('<span class="tag tag-http">→https</span>');
+      text = l.url.replace(/^http:\/\//i, 'https://');
+    }
+
+    html.push(`<div class="link-item">${tags.join('')}<span>${escapeHtml(l.url)}</span>${isHttp ? ' → <span style="color:var(--ok)">' + escapeHtml(text) + '</span>' : ''}</div>`);
+    lines.push(l.url + (isHttp ? '  →  ' + text : '') + (isDup ? `  (x${urlCount[l.url]})` : ''));
+  });
+
+  allLinks = links;
+  $('out').innerHTML = html.join('');
+  resultLines = lines;
+
+  let msg = `Найдено: ${links.length}`;
+  if(hasDup) msg += `, дубли: ${dupNum}`;
+  if(hasHttp) msg += `, http: ${httpNum}`;
+  $('msg').textContent = msg + '.';
+  $('msg').className = 'msg ok';
+}
+
+function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+['src','flagdup','flaghttp','includeimg'].forEach(id => $(id).addEventListener('input', run));
+
+$('copy').addEventListener('click', () => {
+  if(!resultLines.length) return;
+  navigator.clipboard.writeText(resultLines.join('\n'))
+    .then(() => { $('msg').textContent = 'Скопировано.'; $('msg').className = 'msg ok'; })
+    .catch(e => { $('msg').textContent = 'Ошибка копирования: ' + e.message; $('msg').className = 'msg err'; });
+});
+
+$('dl').addEventListener('click', () => {
+  if(!resultLines.length) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([resultLines.join('\n')], {type:'text/plain'}));
+  a.download = 'links.txt';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+run();
+</script>
+</body>
+</html>
