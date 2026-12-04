@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Base32 — encode/decode</title>
+<style>
+:root{--bg:#0f1117;--card:#1a1d27;--border:#2a2d3a;--text:#e4e4e7;--muted:#9ca3af;--accent:#6366f1;--green:#22c55e;--red:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:2rem 1rem}
+a{color:var(--accent);text-decoration:none}
+h1{font-size:1.4rem;margin:0 0 .5rem}
+.sub{color:var(--muted);font-size:.85rem;margin-bottom:1.5rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.25rem;width:100%;max-width:640px}
+label{font-size:.8rem;color:var(--muted);display:block;margin-bottom:.4rem}
+textarea{width:100%;height:100px;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:.6rem .8rem;font-family:monospace;font-size:.85rem;resize:vertical}
+textarea:focus{outline:none;border-color:var(--accent)}
+.row{display:flex;gap:.75rem;margin:.75rem 0;align-items:center;flex-wrap:wrap}
+.row label{margin:0}
+select{background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:.35rem .6rem;font-size:.85rem}
+button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:.55rem 1.1rem;font-size:.9rem;cursor:pointer;font-weight:600}
+button:hover{opacity:.85}
+button:disabled{opacity:.4;cursor:default}
+button.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+.out-wrap{margin-top:.75rem}
+#out{width:100%;min-height:100px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:.6rem .8rem;font-family:monospace;font-size:.85rem;white-space:pre-wrap;word-break:break-all}
+.badge{display:inline-block;font-size:.7rem;padding:.15rem .5rem;border-radius:99px;background:rgba(34,197,94,.15);color:var(--green);font-weight:600}
+.badge.err{background:rgba(239,68,68,.15);color:var(--red)}
+.status{font-size:.8rem;margin-top:.5rem;min-height:1.2em}
+.status.ok{color:var(--green)}
+.status.err{color:var(--red)}
+</style>
+</head>
+<body>
+<a href="/" style="margin-bottom:.5rem;font-size:.8rem">← Tools</a>
+<h1>Base32</h1>
+<p class="sub">RFC 4648 · UTF-8 · batch (строка = значение)</p>
+<div class="card">
+  <label for="inp">Вход (одна строка = одно значение)</label>
+  <textarea id="inp" placeholder="Hello World&#10;привет&#10;ABC123"></textarea>
+
+  <div class="row">
+    <label>Режим</label>
+    <select id="mode">
+      <option value="enc">Encode → Base32</option>
+      <option value="dec">Decode ← Base32</option>
+    </select>
+    <label><input type="checkbox" id="pad" checked style="vertical-align:middle"> padding (=)</label>
+  </div>
+
+  <div class="row">
+    <button id="go">Конвертировать</button>
+    <button id="copy" class="ghost" disabled>Копировать</button>
+    <button id="dl" class="ghost" disabled>Скачать</button>
+    <button id="clear" class="ghost">Очистить</button>
+  </div>
+
+  <div class="out-wrap">
+    <label>Результат <span id="badge" class="badge" style="display:none"></span></label>
+    <div id="out"></div>
+  </div>
+  <div id="status" class="status"></div>
+</div>
+
+<script>
+const ALPHABET='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+const PAD='=';
+
+function utf8ToBytes(str){
+  return new TextEncoder().encode(str);
+}
+
+function bytesToBase32(bytes, pad){
+  let bits=0, val=0, out='';
+  for(let i=0;i<bytes.length;i++){
+    val=(val<<8)|bytes[i];
+    bits+=8;
+    while(bits>=5){
+      out+=ALPHABET[(val>>>(bits-5))&31];
+      bits-=5;
+    }
+  }
+  if(bits>0) out+=ALPHABET[(val<<(5-bits))&31];
+  if(pad && out.length%8!==0) out+='='.repeat(8-(out.length%8));
+  return out;
+}
+
+function base32ToBytes(s){
+  s=s.toUpperCase().replace(/=+$/,'');
+  if(!/^[A-Z2-7]*$/.test(s)) return null;
+  let bits=0, val=0, out=[];
+  for(let i=0;i<s.length;i++){
+    val=(val<<5)|ALPHABET.indexOf(s[i]);
+    bits+=5;
+    if(bits>=8){
+      out.push((val>>>(bits-8))&0xff);
+      bits-=8;
+    }
+  }
+  if(bits>=6) return null;
+  return out;
+}
+
+function decodeBatch(s){
+  const bytes=base32ToBytes(s);
+  if(bytes===null) return null;
+  return new TextDecoder().decode(new Uint8Array(bytes));
+}
+
+function process(){
+  const mode=document.getElementById('mode').value;
+  const pad=document.getElementById('pad').checked;
+  const raw=document.getElementById('inp').value;
+  const lines=raw.split('\n');
+  const out=[];
+  let allOk=true;
+  for(const line of lines){
+    if(line.trim()===''){out.push('');continue}
+    if(mode==='enc'){
+      out.push(bytesToBase32(utf8ToBytes(line), pad));
+    } else {
+      const r=decodeBatch(line);
+      if(r===null){out.push('ERROR: invalid base32');allOk=false}
+      else out.push(r);
+    }
+  }
+  const result=out.join('\n');
+  const outEl=document.getElementById('out');
+  outEl.textContent=result;
+  const badge=document.getElementById('badge');
+  const status=document.getElementById('status');
+  if(allOk){
+    badge.textContent='OK';badge.className='badge';badge.style.display='inline-block';
+    status.textContent=out.length+' строк';status.className='status ok';
+  } else {
+    badge.textContent='ERROR';badge.className='badge err';badge.style.display='inline-block';
+    status.textContent='Ошибки декодирования';status.className='status err';
+  }
+  document.getElementById('copy').disabled=result==='';
+  document.getElementById('dl').disabled=result==='';
+}
+
+document.getElementById('go').addEventListener('click',process);
+document.getElementById('inp').addEventListener('keydown',e=>{
+  if((e.metaKey||e.ctrlKey)&&e.key==='Enter')process();
+});
+
+document.getElementById('copy').addEventListener('click',async()=>{
+  const t=document.getElementById('out').textContent;
+  try{await navigator.clipboard.writeText(t);
+    document.getElementById('status').textContent='Скопировано';
+    document.getElementById('status').className='status ok';
+  }catch{document.getElementById('status').textContent='Не удалось скопировать';
+    document.getElementById('status').className='status err';}
+});
+
+document.getElementById('dl').addEventListener('click',()=>{
+  const t=document.getElementById('out').textContent;
+  const blob=new Blob([t],{type:'text/plain'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='base32-output.txt';
+  a.click();
+});
+
+document.getElementById('clear').addEventListener('click',()=>{
+  document.getElementById('inp').value='';
+  document.getElementById('out').textContent='';
+  document.getElementById('badge').style.display='none';
+  document.getElementById('status').textContent='';
+  document.getElementById('copy').disabled=true;
+  document.getElementById('dl').disabled=true;
+});
+</script>
+</body>
+</html>
