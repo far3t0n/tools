@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ohm Calc — V, I, R, P: введи 2, посчитай 2</title>
+<style>
+:root{--bg:#0f1117;--card:#1a1d27;--border:#2a2d3a;--text:#e4e4e7;--muted:#9ca3af;--accent:#6366f1;--green:#22c55e;--red:#ef4444;--amber:#f59e0b}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:2rem 1rem}
+a{color:var(--accent);text-decoration:none}
+h1{font-size:1.4rem;margin:0 0 .5rem}
+.sub{color:var(--muted);font-size:.85rem;margin-bottom:1.5rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.25rem;width:100%;max-width:560px;margin-bottom:1rem}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+.cell{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:.65rem .8rem}
+.cell.filled{border-color:var(--accent)}
+.cell .sym{font-size:1rem;font-weight:700;font-family:monospace}
+.cell .unit{color:var(--muted);font-size:.75rem;margin-left:.3rem}
+.cell input{width:100%;background:transparent;border:none;color:var(--text);font-family:monospace;font-size:1.05rem;padding:.2rem 0;margin-top:.3rem}
+.cell input:focus{outline:none}
+.cell input.computed{color:var(--green);font-weight:600}
+.cell input::placeholder{color:#3f4456}
+.row{display:flex;gap:.75rem;margin:1rem 0 .5rem;flex-wrap:wrap}
+button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:.55rem 1.1rem;font-size:.9rem;cursor:pointer;font-weight:600}
+button:hover{opacity:.85}
+button.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+.presets{display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0 .25rem}
+.chip{background:var(--bg);border:1px solid var(--border);border-radius:99px;padding:.35rem .8rem;font-size:.8rem;cursor:pointer;color:var(--text)}
+.chip:hover{border-color:var(--accent)}
+.status{font-size:.85rem;margin-top:.5rem;min-height:1.2em;line-height:1.45}
+.status.ok{color:var(--green)}
+.status.err{color:var(--red)}
+.formula{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:.7rem 1rem;font-family:monospace;font-size:.85rem;margin-top:.75rem;line-height:1.8;color:var(--muted);display:none}
+.formula b{color:var(--text)}
+</style>
+</head>
+<body>
+<a href="/" style="margin-bottom:.5rem;font-size:.8rem">← Tools</a>
+<h1>Ohm Calc</h1>
+<p class="sub">Закон Ома + мощность: введи любые 2 из V, I, R, P — остальные посчитаются</p>
+
+<div class="card">
+  <div class="grid">
+    <div class="cell" id="cV"><span class="sym">V</span><span class="unit">вольт</span><input type="text" id="V" inputmode="decimal" placeholder="—" spellcheck="false"></div>
+    <div class="cell" id="cI"><span class="sym">I</span><span class="unit">ампер</span><input type="text" id="I" inputmode="decimal" placeholder="—" spellcheck="false"></div>
+    <div class="cell" id="cR"><span class="sym">R</span><span class="unit">ом</span><input type="text" id="R" inputmode="decimal" placeholder="—" spellcheck="false"></div>
+    <div class="cell" id="cP"><span class="sym">P</span><span class="unit">ватт</span><input type="text" id="P" inputmode="decimal" placeholder="—" spellcheck="false"></div>
+  </div>
+  <div class="presets" id="presets"></div>
+  <div class="row">
+    <button id="go">Посчитать</button>
+    <button id="clear" class="ghost">Очистить</button>
+  </div>
+  <div class="status" id="st"></div>
+  <div class="formula" id="fm"></div>
+</div>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const KEYS=['V','I','R','P'];
+const st=$('st');
+
+const PRESETS=[
+  {V:12,I:2,lbl:'12В, 2А (R=6Ω)'},
+  {V:230,I:0.5,lbl:'230В, 0.5А'},
+  {V:5,R:10,lbl:'5В, 10Ω (USB)'},
+  {R:100,P:0.5,lbl:'100Ω, 0.5Вт (резистор)'},
+  {V:9,R:45,lbl:'9В, 45Ω (LED-полоса)'}
+];
+const pc=$('presets');
+PRESETS.forEach(p=>{
+  const b=document.createElement('button');
+  b.className='chip';b.textContent=p.lbl;
+  b.onclick=()=>{
+    KEYS.forEach(k=>{$(k).value='';$(k).classList.remove('computed');});
+    Object.keys(p).forEach(k=>{if(k!=='lbl')$(k).value=p[k];});
+    calc();
+  };
+  pc.appendChild(b);
+});
+
+function setSt(msg,cls){st.textContent=msg;st.className='status '+(cls||'');}
+function hideAll(){KEYS.forEach(k=>{$(k).classList.remove('computed');$('c'+k).classList.remove('filled');});$('fm').style.display='none';}
+
+function num(el){
+  const raw=el.value.trim().replace(',', '.');
+  if(raw==='')return null;
+  const v=Number(raw);
+  if(!isFinite(v))throw new Error('«'+el.value+'» — не число');
+  return v;
+}
+function fmt(v){
+  if(v===0)return '0';
+  const a=Math.abs(v);
+  if(a>=1e6||a<1e-3)return v.toExponential(4).replace(/\.?0+e/,'e');
+  return String(+v.toFixed(6));
+}
+function fill(el,val){el.value=fmt(val);el.classList.add('computed');$('c'+el.id).classList.add('filled');}
+
+// derive all 4 from any subset; pure — does NOT mutate g
+function resolveAll(g){
+  const V0=g.V===undefined?null:g.V,I0=g.I===undefined?null:g.I,R0=g.R===undefined?null:g.R,P0=g.P===undefined?null:g.P;
+  let V=V0,I=I0,R=R0,P=P0;
+  let changed=true,gd=0;
+  while(changed&&gd++<12){
+    changed=false;
+    if(V==null&&I!=null&&R!=null){V=I*R;changed=true;}
+    if(I==null&&V!=null&&R!=null){I=V/R;changed=true;}
+    if(R==null&&V!=null&&I!=null&&I>0){R=V/I;changed=true;}
+    if(P==null&&V!=null&&I!=null){P=V*I;changed=true;}
+    if(V==null&&I!=null&&P!=null&&I>0){V=P/I;changed=true;}
+    if(I==null&&V!=null&&P!=null&&V>0){I=P/V;changed=true;}
+    if(R==null&&I!=null&&P!=null&&I>0){R=P/(I*I);changed=true;}
+    if(V==null&&R!=null&&P!=null){V=Math.sqrt(P*R);changed=true;}
+    if(I==null&&R!=null&&P!=null&&R>0){I=Math.sqrt(P/R);changed=true;}
+  }
+  if([V,I,R,P].some(x=>x==null))return null;
+  const eps=(a,b)=>Math.abs(a-b)<=Math.max(1e-9,Math.max(Math.abs(a),Math.abs(b))*0.001);
+  if(!eps(I*R,V)||!eps(V*I,P)||!(R>0&&eps(V/R,I)))return null;
+  return {V:I*R,V2:V,I,R,P};
+}
+
+function calc(){
+  hideAll();
+  const vals={};const given=[];
+  for(const k of KEYS){
+    let v;
+    try{v=num($(k));}catch(e){setSt(e.message,'err');return;}
+    if(v!==null){
+      if(v<0){setSt('V, I, R, P не могут быть отрицательными','err');return;}
+      vals[k]=v;given.push(k);
+    }
+  }
+  if(given.length<2){setSt('Введи хотя бы 2 значения из V, I, R, P','err');return;}
+
+  const full=resolveAll(vals);
+  if(!full){setSt('Эта пара не определяет остальные','err');return;}
+
+  const missing=KEYS.filter(k=>!(k in vals));
+  missing.forEach(k=>fill($(k),full[k]));
+  given.forEach(k=>$('c'+k).classList.add('filled'));
+  showFormula(vals);
+  if(missing.length===0)setSt('Все 4 заданы — значения согласованы','ok');
+  else setSt('OK — посчитал '+missing.join(' и '),'ok');
+}
+
+function showFormula(g){
+  const f=[];
+  if(g.V!=null&&g.I!=null)f.push(['V = I · R','R = V / I','P = V · I']);
+  else if(g.V!=null&&g.R!=null)f.push(['I = V / R','P = V² / R']);
+  else if(g.I!=null&&g.R!=null)f.push(['V = I · R','P = I² · R']);
+  else if(g.V!=null&&g.P!=null)f.push(['I = P / V','R = V² / P']);
+  else if(g.I!=null&&g.P!=null)f.push(['V = P / I','R = P / I²']);
+  else if(g.R!=null&&g.P!=null)f.push(['V = √(P·R)','I = √(P / R)']);
+  const fm=$('fm');
+  fm.innerHTML=f.map(x=>'<b>'+x[0]+'</b><br>'+x.slice(1).map(y=>y).join('<br>')).join('<br>');
+  fm.style.display='block';
+}
+
+$('go').onclick=calc;
+$('clear').onclick=()=>{KEYS.forEach(k=>{$(k).value='';});hideAll();setSt('');};
+KEYS.forEach(k=>$(k).addEventListener('keydown',e=>{if(e.key==='Enter')calc();}));
+// live: recompute as soon as 2+ are filled (skip while editing a computed cell)
+KEYS.forEach(k=>$(k).addEventListener('input',()=>{
+  const el=$(k);
+  const filled=KEYS.filter(x=>$(x).value.trim()!=='').length;
+  if(filled>=2&&!el.classList.contains('computed'))calc();
+}));
+})();
+</script>
+</body>
+</html>
