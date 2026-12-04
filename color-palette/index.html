@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Color Palette — палитра из базового цвета</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:900px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+input[type=text] { background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:10px 12px; font-size:15px; font-family:ui-monospace,Menlo,Consolas,monospace; width:200px; }
+input[type=text]:focus { outline:none; border-color:var(--acc); }
+select { background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:9px 12px; font-size:14px; }
+select:focus { outline:none; border-color:var(--acc); }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.plabel { font-size:12px; color:var(--mut); margin-bottom:8px; }
+.strip { display:flex; gap:0; border-radius:10px; overflow:hidden; border:1px solid #262a33; }
+.chip { flex:1; height:74px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; cursor:pointer; font-family:ui-monospace,monospace; font-size:10px; transition: flex .12s; }
+.chip:hover { flex:1.6; }
+.chip span { opacity:0.95; }
+.code { font-family:ui-monospace,Menlo,Consolas,monospace; background:#12141a; border:1px solid #2c313c; border-radius:8px; padding:12px; font-size:12px; white-space:pre; overflow-x:auto; color:#c7ccda; }
+pre.css { font-family:ui-monospace,monospace; font-size:12px; color:#c7ccda; background:#12141a; border:1px solid #2c313c; border-radius:8px; padding:12px; white-space:pre; overflow-x:auto; margin:0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Color Palette</h1>
+  <p class="sub">Палитра из одного базового цвета: гармонии (аналог, комплемент, триад, тетрад, моно) + экспорт в CSS.</p>
+
+  <div class="card">
+    <div class="row" style="margin-top:0">
+      <input type="text" id="inp" placeholder="#5b8cff" value="#5b8cff" spellcheck="false" autocomplete="off">
+      <button id="pick" class="ghost">Выбрать цвет</button>
+      <select id="scheme">
+        <option value="analogous">Аналоговая (±30°)</option>
+        <option value="complementary">Комплементарная (180°)</option>
+        <option value="triad">Триад (120°)</option>
+        <option value="tetrad">Тетрад (90°)</option>
+        <option value="monochromatic">Монохромная</option>
+      </select>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="card">
+    <div class="plabel">Палитра — клик по цвету = скопировать HEX</div>
+    <div class="strip" id="strip"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="margin-top:0">
+      <button id="copycss">Скопировать CSS-переменные</button>
+      <button id="copyhex" class="ghost">Скопировать HEX-список</button>
+      <button id="clear" class="ghost">Очистить</button>
+    </div>
+    <div class="plabel" style="margin-top:14px">CSS-переменные</div>
+    <pre class="css" id="cssout"></pre>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), status = $('status'), strip = $('strip'), cssout = $('cssout');
+let cur = null;
+
+function parseHex(s) {
+  s = s.trim();
+  let m = s.match(/^#?([0-9a-f]{3,6})$/i);
+  if (!m) return null;
+  let h = m[1];
+  if (h.length === 3) h = h[0]+h[0]+h[1]+h[1]+h[2]+h[2];
+  if (h.length !== 6) return null;
+  return { r:parseInt(h.slice(0,2),16), g:parseInt(h.slice(2,4),16), b:parseInt(h.slice(4,6),16) };
+}
+function toHex(r,g,b) { return '#' + [r,g,b].map(v => v.toString(16).padStart(2,'0')).join(''); }
+function hslToRgb(h,s,l) {
+  s/=100; l/=100;
+  const c=(1-Math.abs(2*l-1))*s, x=c*(1-Math.abs(((h/60)%2)-1)), mm=l-c/2;
+  let r,g,b;
+  if(h<60)[r,g,b]=[c,x,0]; else if(h<120)[r,g,b]=[x,c,0]; else if(h<180)[r,g,b]=[0,c,x];
+  else if(h<240)[r,g,b]=[0,x,c]; else if(h<300)[r,g,b]=[x,0,c]; else [r,g,b]=[c,0,x];
+  return { r:Math.round((r+mm)*255), g:Math.round((g+mm)*255), b:Math.round((b+mm)*255) };
+}
+function toHSL(r,g,b) {
+  r/=255; g/=255; b/=255;
+  const max=Math.max(r,g,b), min=Math.min(r,g,b);
+  let h=0, s=0, l=(max+min)/2;
+  if (max !== min) {
+    const d = max-min;
+    s = l > 0.5 ? d/(2-max-min) : d/(max+min);
+    if (max === r) h = ((g-b)/d + (g<b?6:0));
+    else if (max === g) h = (b-r)/d + 2;
+    else h = (r-g)/d + 4;
+    h *= 60;
+  }
+  return { h:((Math.round(h)%360)+360)%360, s:Math.round(s*100), l:Math.round(l*100) };
+}
+function lum(rgb) {
+  return (0.299*rgb.r + 0.587*rgb.g + 0.114*rgb.b) / 255;
+}
+
+// Build palette colors as [{hex, label}]
+function buildPalette(rgb, scheme) {
+  const base = toHSL(rgb.r, rgb.g, rgb.b);
+  const cols = [];
+  const push = (h,s,l,label) => {
+    h = ((Math.round(h)%360)+360)%360;
+    s = Math.max(0, Math.min(100, Math.round(s)));
+    l = Math.max(0, Math.min(100, Math.round(l)));
+    const c = hslToRgb(h,s,l);
+    cols.push({ hex: toHex(c.r,c.g,c.b), label, lum: lum(c) });
+  };
+  if (scheme === 'analogous') {
+    push(base.h - 60, base.s, base.l, 'base-60');
+    push(base.h - 30, base.s, base.l, 'base-30');
+    push(base.h, base.s, base.l, 'base');
+    push(base.h + 30, base.s, base.l, 'base+30');
+    push(base.h + 60, base.s, base.l, 'base+60');
+  } else if (scheme === 'complementary') {
+    push(base.h, base.s, base.l, 'base');
+    push(base.h, base.s, base.l-22, 'base-dark');
+    push(base.h, base.s, base.l+22, 'base-light');
+    push(base.h+180, base.s, base.l, 'comp');
+    push(base.h+180, base.s, base.l+22, 'comp-light');
+  } else if (scheme === 'triad') {
+    push(base.h, base.s, base.l, 'base');
+    push(base.h+120, base.s, base.l, 'triad-1');
+    push(base.h+240, base.s, base.l, 'triad-2');
+    push(base.h, base.s, base.l+22, 'base-light');
+    push(base.h+120, base.s, base.l+22, 'triad-1-light');
+  } else if (scheme === 'tetrad') {
+    push(base.h, base.s, base.l, 'base');
+    push(base.h+90, base.s, base.l, 'tetrad-90');
+    push(base.h+180, base.s, base.l, 'comp');
+    push(base.h+270, base.s, base.l, 'tetrad-270');
+  } else if (scheme === 'monochromatic') {
+    [12,30,48,66,86].forEach((l,i) => {
+      push(base.h, base.s, l, 'mono-'+l);
+    });
+  }
+  return cols;
+}
+
+function render() {
+  const raw = inp.value;
+  if (raw.trim() === '') {
+    strip.innerHTML = ''; cssout.textContent = ''; status.textContent=''; status.className='status'; cur=null; return;
+  }
+  const c = parseHex(raw);
+  if (!c) {
+    strip.innerHTML=''; cssout.textContent='';
+    status.textContent='нужен HEX: #5b8cff или #f80'; status.className='status bad'; cur=null; return;
+  }
+  cur = c;
+  const cols = buildPalette(c, $('scheme').value);
+  strip.innerHTML='';
+  cols.forEach(col => {
+    const d = document.createElement('div');
+    d.className='chip';
+    d.style.background = col.hex;
+    d.style.color = col.lum > 0.62 ? '#111' : '#fff';
+    d.innerHTML = `<span>${col.hex}</span><span style="opacity:.7">${col.label}</span>`;
+    d.title = col.hex + ' (' + col.label + ')';
+    d.onclick = async () => {
+      try { await navigator.clipboard.writeText(col.hex); status.textContent='скопировано: '+col.hex; status.className='status ok'; } catch(e){}
+    };
+    strip.appendChild(d);
+  });
+  cssout.textContent = ':root {\n' + cols.map((col,i)=>`  --color-${col.label}: ${col.hex};`).join('\n') + '\n}';
+  status.textContent=''; status.className='status ok';
+}
+
+inp.addEventListener('input', render);
+$('scheme').addEventListener('change', render);
+
+$('pick').onclick = () => {
+  const i2 = document.createElement('input');
+  i2.type='color'; i2.style.position='fixed'; i2.style.left='-999px';
+  document.body.appendChild(i2);
+  i2.onchange = () => { inp.value = i2.value; render(); i2.remove(); };
+  i2.click();
+};
+
+$('copycss').onclick = async () => {
+  if (!cssout.textContent) return;
+  try { await navigator.clipboard.writeText(cssout.textContent); status.textContent='скопировано: CSS-переменные'; status.className='status ok'; }
+  catch(e){ status.textContent='не удалось скопировать'; status.className='status bad'; }
+};
+$('copyhex').onclick = async () => {
+  if (!cur) return;
+  const cols = buildPalette(cur, $('scheme').value);
+  const txt = cols.map(c=>c.hex).join(' ');
+  try { await navigator.clipboard.writeText(txt); status.textContent='скопировано: '+cols.length+' HEX'; status.className='status ok'; }
+  catch(e){ status.textContent='не удалось скопировать'; status.className='status bad'; }
+};
+$('clear').onclick = () => { inp.value=''; render(); inp.focus(); };
+
+render();
+</script>
+</body>
+</html>
