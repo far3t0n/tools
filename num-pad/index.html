@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Num Pad — калькулятор</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --err:#ff6b6b; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:520px; margin:0 auto; }
+h1 { font-size:22px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 16px; }
+.back { display:inline-block; font-size:12px; color:var(--mut); text-decoration:none; margin-bottom:12px; }
+.back:hover { color:var(--acc); }
+.display { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:14px 16px; margin-bottom:12px; }
+.expr { font-size:16px; font-family:ui-monospace,Menlo,Consolas,monospace; min-height:22px; word-break:break-all; color:var(--fg); }
+.result { font-size:30px; font-weight:600; text-align:right; margin-top:6px; color:var(--ok); word-break:break-all; }
+.result.err { color:var(--err); font-size:15px; font-weight:400; }
+.pad { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin-bottom:12px; }
+button { background:var(--card); border:1px solid #262a33; border-radius:10px; color:var(--fg); font-size:16px; padding:14px 0; cursor:pointer; transition:border-color .12s, background .12s; }
+button:hover { border-color:var(--acc); }
+button:active { transform:translateY(1px); }
+button.op { color:var(--acc); font-size:18px; }
+button.eq { background:#233050; border-color:#33508a; color:#9fc0ff; }
+button.fn { color:var(--mut); font-size:13px; }
+.hist { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:12px 14px; max-height:180px; overflow-y:auto; }
+.hist h3 { margin:0 0 8px; font-size:13px; color:var(--mut); font-weight:500; }
+.hist-item { font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; padding:4px 0; border-bottom:1px solid #22262f; cursor:pointer; }
+.hist-item:hover { color:var(--acc); }
+.hist-item .he { color:var(--mut); }
+.hist-item .hr { color:var(--ok); float:right; }
+.empty { color:var(--mut); font-size:13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="../">← Tools</a>
+  <h1>Num Pad</h1>
+  <p class="sub">Калькулятор: скобки, %, доли. Live-результат.</p>
+  <div class="display">
+    <div class="expr" id="expr"></div>
+    <div class="result" id="result">0</div>
+  </div>
+  <div class="pad" id="pad"></div>
+  <div class="hist">
+    <h3>История <span id="hist-count"></span></h3>
+    <div id="hist-list"><div class="empty">Пока пусто</div></div>
+  </div>
+</div>
+<script>
+const KEYS = [
+  ['C','fn','clear'], ['(','op'], ['7','num'], ['8','num'], ['9','num'],
+  ['÷','op','/'], ['×','op','*'], ['−','op','-'], ['+','op'], ['%','op'],
+  ['4','num'], ['5','num'], ['6','num'], [',','num','.'], ['⌫','fn','back'],
+  ['1','num'], ['2','num'], ['3','num'], ['=','eq','eval'], ['√','fn','√('], [')','op'],
+];
+let expr = '', hist = [];
+const exprEl = document.getElementById('expr');
+const resEl = document.getElementById('result');
+const pad = document.getElementById('pad');
+const histList = document.getElementById('hist-list');
+const histCount = document.getElementById('hist-count');
+
+function parse(s) {
+  // numbers, + - * / %, ( )
+  const t = s.replace(/,/g, '.').replace(/√/g, 'Math.sqrt').replace(/\*/g, '*').replace(/÷/g, '/');
+  if (!/^[\d.+\-*/%()Math.sqrt\s]*$/.test(t)) throw 'bad';
+  if (/[^Mathsqrt.]/.test('')) throw 'bad';
+  // %: a% -> a/100 (unary postfix)
+  const tt = t.replace(/(\d+\.?\d*)%/g, '($1/100)');
+  const f = new Function('Math', 'return (' + tt + ');');
+  return f(Math);
+}
+function fmt(n) {
+  if (!isFinite(n) || isNaN(n)) throw 'div';
+  if (Number.isInteger(n) && Math.abs(n) >= 1e12) return String(n).replace('.', ',');
+  const r = Math.round(n * 1e12) / 1e12;
+  return String(r).replace('.', ',');
+}
+function render() {
+  exprEl.textContent = expr;
+  if (!expr) { resEl.textContent = '0'; resEl.classList.remove('err'); return; }
+  try { resEl.textContent = fmt(parse(expr)); resEl.classList.remove('err'); }
+  catch (e) { resEl.textContent = '…'; resEl.classList.remove('err'); }
+}
+function press(k) {
+  if (k === 'clear') { expr = ''; render(); return; }
+  if (k === 'back') { expr = expr.slice(0, -1); render(); return; }
+  if (k === 'eval') {
+    try {
+      const v = fmt(parse(expr));
+      hist.unshift({ e: expr, r: v });
+      hist = hist.slice(0, 30);
+      renderHist();
+      expr = v;
+      render();
+    } catch (e) {
+      resEl.textContent = 'Ошибка'; resEl.classList.add('err');
+    }
+    return;
+  }
+  expr += k;
+  render();
+}
+function renderHist() {
+  histCount.textContent = hist.length ? `(${hist.length})` : '';
+  if (!hist.length) { histList.innerHTML = '<div class="empty">Пока пусто</div>'; return; }
+  histList.innerHTML = hist.map((h, i) =>
+    `<div class="hist-item" data-i="${i}"><span class="he">${esc(h.e)} =</span><span class="hr">${esc(h.r)}</span></div>`).join('');
+  histList.querySelectorAll('.hist-item').forEach(el =>
+    el.addEventListener('click', () => { expr = hist[+el.dataset.i].r; render(); }));
+}
+function esc(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+for (const [label, cls, val] of KEYS) {
+  const b = document.createElement('button');
+  b.textContent = label;
+  if (cls) b.className = cls;
+  b.addEventListener('click', () => press(val || label));
+  pad.appendChild(b);
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); press('eval'); }
+  else if (e.key === 'Backspace') { press('back'); }
+  else if (e.key === 'Escape') { press('clear'); }
+  else if (/^[0-9+\-*/%().]$/.test(e.key) && e.key.length === 1) {
+    expr += e.key; render();
+  }
+});
+render();
+</script>
+</body>
+</html>
