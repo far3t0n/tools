@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CSV Split — разбить CSV на части</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --warn:#ffb454; --err:#ff5c77; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:720px; margin:0 auto; }
+h1 { font-size:22px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:18px; margin-bottom:14px; }
+label { display:block; font-size:13px; color:var(--mut); margin-bottom:6px; }
+textarea { width:100%; padding:10px 12px; background:#11141a; border:1px solid #262a33; border-radius:8px; color:var(--fg); font-size:13px; font-family:monospace; resize:vertical; min-height:120px; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+input[type=number] { width:100%; padding:10px 12px; background:#11141a; border:1px solid #262a33; border-radius:8px; color:var(--fg); font-size:15px; font-family:inherit; }
+input[type=number]:focus { outline:none; border-color:var(--acc); }
+.chk { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:13px; color:var(--fg); }
+.chk input { width:auto; }
+.result { margin-top:16px; padding:14px; background:#11141a; border-radius:8px; font-size:13px; line-height:1.6; min-height:40px; white-space:pre-wrap; font-family:monospace; }
+.result .part { margin-bottom:10px; padding:10px; background:#1a1d24; border-radius:6px; border:1px solid #262a33; }
+.result .part h4 { margin:0 0 6px; font-size:12px; color:var(--acc); }
+.status { font-size:12px; color:var(--mut); margin-top:8px; }
+.status.ok { color:var(--ok); }
+.status.err { color:var(--err); }
+.btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+button { padding:8px 14px; background:var(--acc); border:none; border-radius:8px; color:#fff; font-size:13px; cursor:pointer; font-family:inherit; }
+button:hover { opacity:.85; }
+button.sec { background:#262a33; color:var(--fg); }
+button.dl { background:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CSV Split</h1>
+  <p class="sub">Разбить CSV на части по N строк</p>
+  <div class="card">
+    <label>CSV текст</label>
+    <textarea id="csv" placeholder="name,age&#10;Alice,30&#10;Bob,25&#10;Carol,35"></textarea>
+    <div class="row">
+      <div>
+        <label>Строк в части</label>
+        <input type="number" id="n" value="2" min="1">
+      </div>
+      <div>
+        <label>Имя файла</label>
+        <input type="text" id="fname" value="part" style="padding:10px 12px;background:#11141a;border:1px solid #262a33;border-radius:8px;color:var(--fg);font-size:15px;">
+      </div>
+    </div>
+    <label class="chk"><input type="checkbox" id="keepHeader" checked> Дублировать заголовок в каждой части</label>
+    <div class="result" id="result">Вставьте CSV</div>
+    <div class="btns">
+      <button onclick="splitCsv()">Разбить</button>
+      <button class="dl" onclick="downloadAll()">⬇ Скачать все</button>
+      <button class="sec" onclick="clearAll()">Clear</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+<script>
+let parts=[];
+function splitCsv(){
+  const csv=document.getElementById('csv').value.trim();
+  const n=parseInt(document.getElementById('n').value,10);
+  const keepH=document.getElementById('keepHeader').checked;
+  const res=document.getElementById('result');
+  const st=document.getElementById('status');
+  if(!csv){res.textContent='Вставьте CSV';st.textContent='';return;}
+  if(!n||n<1){res.textContent='Введите количество строк (≥1)';st.textContent='Ошибка: не число';st.className='status err';return;}
+  const lines=csv.split('\n').filter(l=>l.trim()!=='');
+  if(lines.length===0){res.textContent='Пустой CSV';st.textContent='';return;}
+  const header=keepH?lines[0]:null;
+  const body=keepH?lines.slice(1):lines;
+  parts=[];
+  for(let i=0;i<body.length;i+=n){
+    const chunk=body.slice(i,i+n);
+    parts.push(header?header+'\n'+chunk.join('\n'):chunk.join('\n'));
+  }
+  let html='';
+  parts.forEach((p,i)=>{
+    const l=p.split('\n').length;
+    html+='<div class="part"><h4>Часть '+(i+1)+' — '+l+' строк</h4>'+escapeHtml(p)+'</div>';
+  });
+  html+='<div style="color:var(--mut);font-size:12px;">Всего: '+parts.length+' частей, '+body.length+' строк данных</div>';
+  res.innerHTML=html;
+  st.textContent='OK — '+parts.length+' частей';st.className='status ok';
+}
+function escapeHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function downloadAll(){
+  if(parts.length===0){alert('Сначала разбейте CSV');return;}
+  const base=document.getElementById('fname').value.trim()||'part';
+  parts.forEach((p,i)=>{
+    const blob=new Blob([p+'\n'],{type:'text/csv;charset=utf-8'});
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;a.download=base+'_'+(i+1)+'.csv';
+    document.body.appendChild(a);a.click();document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  });
+  document.getElementById('status').textContent='Скачано '+parts.length+' файлов';
+}
+function clearAll(){
+  document.getElementById('csv').value='';
+  document.getElementById('result').textContent='Вставьте CSV';
+  document.getElementById('status').textContent='';
+  parts=[];
+}
+</script>
+</body>
+</html>
