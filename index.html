@@ -58,6 +58,9 @@ const tools = [
   { name:"Lorem Gen", href:"lorem-gen/", desc:"Генератор lorem ipsum", cat:"text" },
   { name:"Find & Replace", href:"text-replace/", desc:"Найти/заменить (regex)", cat:"text" },
   { name:"Extract Emails", href:"text-extract-emails/", desc:"Извлечь email из текста", cat:"text" },
+  { name:"Text Dedent", href:"text-dedent/", desc:"Убрать отступы из текста", cat:"text" },
+  { name:"Text to Slugs", href:"text-to-slugs/", desc:"Список строк → slugs (транслит)", cat:"text" },
+  { name:"Text Word Count", href:"text-word-count/", desc:"Слова/строки/символы/уникальные, live", cat:"text" },
   // JSON
   { name:"JSON Fmt", href:"json-fmt/", desc:"JSON форматирование", cat:"json" },
   { name:"JSON Merge", href:"json-merge/", desc:"Объединить JSON", cat:"json" },
@@ -65,6 +68,7 @@ const tools = [
   { name:"JSON Schema", href:"json-schema/", desc:"JSON Schema из данных", cat:"json" },
   { name:"JSON Flatten", href:"json-flatten/", desc:"Вложенный → плоский", cat:"json" },
   { name:"JSON Split", href:"json-split/", desc:"JSON-массив → N частей", cat:"json" },
+  { name:"JSON Diff", href:"json-pretty-diff/", desc:"Два JSON → diff по путям", cat:"json" },
   // CSV
   { name:"CSV→JSON", href:"csv-to-json/", desc:"Конвертер CSV→JSON", cat:"csv" },
   { name:"JSON→CSV", href:"json-to-csv/", desc:"Конвертер JSON→CSV", cat:"csv" },
@@ -72,6 +76,7 @@ const tools = [
   { name:"CSV→HTML Table", href:"html-table-from-csv/", desc:"CSV → HTML-таблица", cat:"csv" },
   { name:"Text→CSV", href:"text-to-csv/", desc:"Текст → CSV", cat:"csv" },
   { name:"CSV Dedup", href:"csv-dedup/", desc:"Удалить дубликаты CSV", cat:"csv" },
+  { name:"CSV↔TSV", href:"csv-to-tsv/", desc:"CSV ↔ TSV конвертер", cat:"csv" },
   { name:"CSV Split", href:"csv-split/", desc:"Разбить CSV на части", cat:"csv" },
   { name:"CSV Columns", href:"csv-cols/", desc:"Выбрать колонки CSV", cat:"csv" },
   // Конвертеры
@@ -88,6 +93,7 @@ const tools = [
   { name:"UUID Gen", href:"uuid-gen/", desc:"Генератор UUID v4", cat:"gen" },
   { name:"Slug Gen", href:"slug-gen/", desc:"Slug из текста", cat:"gen" },
   { name:"Slug From URL", href:"slug-from-url/", desc:"Slug из URL", cat:"gen" },
+  { name:"Slug Gen Text", href:"slug-gen-text/", desc:"Текст → slug (транслит, дефисы, лимит)", cat:"gen" },
   { name:"QR Gen", href:"qr-gen/", desc:"QR из текста", cat:"gen" },
   { name:"Hash Gen", href:"hash-gen/", desc:"Хеш-генератор", cat:"gen" },
   { name:"Email Gen", href:"email-gen/", desc:"Генератор email", cat:"gen" },
