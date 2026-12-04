@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Find & Replace — Tools</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,sans-serif;background:#0f1117;color:#e4e4e7;min-height:100vh;padding:24px 16px}
+.container{max-width:860px;margin:0 auto}
+h1{font-size:1.4rem;margin-bottom:4px;color:#a78bfa}
+.sub{color:#71717a;font-size:.85rem;margin-bottom:20px}
+.card{background:#1a1d27;border:1px solid #2a2d3a;border-radius:10px;padding:16px;margin-bottom:14px}
+label{display:block;font-size:.8rem;color:#9ca3af;margin-bottom:6px;font-weight:600}
+textarea,input[type=text]{width:100%;background:#0f1117;border:1px solid #2a2d3a;border-radius:6px;color:#e4e4e7;padding:10px 12px;font-size:.9rem;font-family:inherit;resize:vertical}
+textarea{min-height:120px}
+textarea:focus,input:focus{outline:none;border-color:#a78bfa}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+.row .card{flex:1;min-width:200px}
+.opts{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px}
+.opts label{display:flex;align-items:center;gap:6px;font-size:.85rem;color:#9ca3af;cursor:pointer;margin:0}
+.opts input[type=checkbox]{accent-color:#a78bfa;width:16px;height:16px}
+.btn{background:#a78bfa;color:#0f1117;border:none;border-radius:6px;padding:10px 22px;font-size:.95rem;font-weight:700;cursor:pointer;transition:background .15s}
+.btn:hover{background:#c4b5fd}
+.btn.secondary{background:#2a2d3a;color:#e4e4e7}
+.btn.secondary:hover{background:#3a3d4a}
+.actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.result{background:#0f1117;border:1px solid #2a2d3a;border-radius:8px;padding:14px;margin-top:14px;min-height:80px;font-size:.9rem;line-height:1.5;white-space:pre-wrap;word-break:break-word}
+.result .match{background:#fbbf2433;color:#fbbf24;border-radius:3px;padding:0 2px}
+.count{font-size:.8rem;color:#71717a;margin-top:8px}
+.count b{color:#a78bfa}
+.copy-hint{font-size:.75rem;color:#71717a;margin-top:4px}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>🔍 Find & Replace</h1>
+<p class="sub">Найти и заменить в тексте. Regex, глобальный, case-insensitive.</p>
+
+<div class="card">
+<label>Текст</label>
+<textarea id="src" placeholder="Вставь текст сюда..."></textarea>
+</div>
+
+<div class="row">
+<div class="card">
+<label>Найти</label>
+<input type="text" id="find" placeholder="Строка или regex...">
+</div>
+<div class="card">
+<label>Заменить на</label>
+<input type="text" id="replace" placeholder="Замена...">
+</div>
+</div>
+
+<div class="opts">
+<label><input type="checkbox" id="optRegex"> Regex</label>
+<label><input type="checkbox" id="optGlobal" checked> Глобальный (все)</label>
+<label><input type="checkbox" id="optCI"> Case-insensitive</label>
+</div>
+
+<div class="actions">
+<button class="btn" id="btnReplace">Заменить</button>
+<button class="btn secondary" id="btnCopy">Копировать результат</button>
+<button class="btn secondary" id="btnClear">Сброс</button>
+</div>
+
+<div class="count" id="count"></div>
+<div class="result" id="result">Результат появится здесь...</div>
+<p class="copy-hint">Кликни «Копировать» — результат уйдёт в буфер обмена.</p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function buildFlags() {
+  let f = '';
+  if ($('optGlobal').checked) f += 'g';
+  if ($('optCI').checked) f += 'i';
+  return f;
+}
+
+function doReplace() {
+  const src = $('src').value;
+  const find = $('find').value;
+  const rep = $('replace').value;
+  const useRegex = $('optRegex').checked;
+
+  if (!src) { $('result').textContent = 'Вставь текст.'; $('count').textContent=''; return; }
+  if (!find) { $('result').textContent = 'Укажи что искать.'; $('count').textContent=''; return; }
+
+  try {
+    let matches = 0;
+    let out;
+    if (useRegex) {
+      const flags = buildFlags();
+      const re = new RegExp(find, flags);
+      const found = src.match(re);
+      matches = found ? found.length : 0;
+      out = src.replace(re, rep);
+    } else {
+      const ci = $('optCI').checked;
+      const gl = $('optGlobal').checked;
+      const s = ci ? src.toLowerCase() : src;
+      const f = ci ? find.toLowerCase() : find;
+      let idx = 0;
+      out = '';
+      while (true) {
+        const i = s.indexOf(f, idx);
+        if (i === -1) { out += src.slice(idx); break; }
+        out += src.slice(idx, i) + rep;
+        matches++;
+        idx = i + f.length;
+        if (!gl) break;
+      }
+    }
+    $('result').textContent = out;
+    $('count').innerHTML = matches ? `<b>${matches}</b> совпадений заменено` : 'Совпадений не найдено';
+  } catch (e) {
+    $('result').textContent = 'Ошибка regex: ' + e.message;
+    $('count').textContent = '';
+  }
+}
+
+$('btnReplace').onclick = doReplace;
+$('btnCopy').onclick = () => {
+  const t = $('result').textContent;
+  if (t && t !== 'Результат появится здесь...') {
+    navigator.clipboard.writeText(t).then(()=>{
+      $('btnCopy').textContent = '✓ Скопировано';
+      setTimeout(()=>$('btnCopy').textContent='Копировать результат', 1500);
+    });
+  }
+};
+$('btnClear').onclick = () => {
+  $('src').value='';$('find').value='';$('replace').value='';
+  $('result').textContent='Результат появится здесь...';
+  $('count').textContent='';
+};
+// live replace on input
+['src','find','replace'].forEach(id=>$(id).addEventListener('input',doReplace));
+['optRegex','optGlobal','optCI'].forEach(id=>$(id).addEventListener('change',doReplace));
+</script>
+<script src="../tools-nav.js"></script>
+</body>
+</html>
