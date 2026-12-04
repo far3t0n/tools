@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Файл ↔ Base64</title>
+<style>
+  :root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e9ef; --mut:#8b93a3; --acc:#4f8cff; --ok:#3fb96f; --err:#e0564f; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:24px; }
+  .wrap { max-width:760px; margin:0 auto; }
+  h1 { font-size:22px; margin:0 0 4px; }
+  p.sub { color:var(--mut); margin:0 0 20px; font-size:14px; }
+  .card { background:var(--card); border:1px solid #262b36; border-radius:12px; padding:20px; margin-bottom:16px; }
+  .drop { border:2px dashed #3a4150; border-radius:12px; padding:28px; text-align:center; color:var(--mut); cursor:pointer; transition:border-color .15s, background .15s; }
+  .drop:hover, .drop.over { border-color:var(--acc); background:#1d2330; color:var(--fg); }
+  .drop b { color:var(--fg); }
+  label.filelabel { display:block; margin-top:12px; font-size:13px; color:var(--mut); }
+  input[type=file] { color:var(--mut); font-size:13px; max-width:100%; }
+  .btn { background:var(--acc); border:0; color:#fff; padding:10px 18px; border-radius:8px; font-size:15px; cursor:pointer; }
+  .btn.secondary { background:#2a3040; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  textarea { width:100%; min-height:120px; background:#11141a; color:var(--fg); border:1px solid #2a3040; border-radius:8px; padding:12px; font:13px/1.5 ui-monospace,Menlo,Consolas,monospace; resize:vertical; }
+  .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:12px; }
+  .meta { color:var(--mut); font-size:13px; margin-top:10px; }
+  .meta b { color:var(--fg); }
+  .status { margin-top:10px; font-size:13px; }
+  .status.ok { color:var(--ok); }
+  .status.err { color:var(--err); }
+  h2 { font-size:16px; margin:0 0 10px; }
+  .hint { font-size:12px; color:var(--mut); margin-top:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Файл ↔ Base64</h1>
+  <p class="sub">Файл → base64 (для вставки в HTML/CSS, отправки текстом) и обратно base64 → файл. Всё в браузере, ничего никуда не отправляется.</p>
+
+  <div class="card">
+    <h2>Файл → Base64</h2>
+    <div class="drop" id="dropFile">Перетащите файл сюда <br><b>или кликните</b></div>
+    <label class="filelabel"><input type="file" id="fileInput"></label>
+    <div class="meta" id="fileMeta">Файл не выбран</div>
+    <div class="row">
+      <label style="font-size:13px;color:var(--mut)"><input type="checkbox" id="withHeader" checked> data URI (data:application/...)
+      </label>
+      <button class="btn" id="encBtn" disabled>Convert</button>
+    </div>
+    <div class="row"><button class="btn secondary" id="copyEnc" disabled>Copy</button><button class="btn secondary" id="dlEnc" disabled>Download .b64</button></div>
+    <textarea id="encOut" readonly placeholder="Base64 появится здесь"></textarea>
+  </div>
+
+  <div class="card">
+    <h2>Base64 → Файл</h2>
+    <textarea id="b64In" placeholder="Вставьте base64 (с data URI-префиксом или без)"></textarea>
+    <div class="row">
+      <button class="btn" id="decBtn">Decode</button>
+      <button class="btn secondary" id="dlDec" disabled>Download</button>
+    </div>
+    <div class="status" id="decStatus"></div>
+    <div class="hint">Имя файла берётся из data URI, если оно есть (data:...;filename=name.bin), иначе — decoded.bin. Тип из MIME, иначе application/octet-stream.</div>
+  </div>
+</div>
+<script>
+(function(){
+  var fileInput = document.getElementById('fileInput');
+  var dropFile = document.getElementById('dropFile');
+  var fileMeta = document.getElementById('fileMeta');
+  var encBtn = document.getElementById('encBtn');
+  var encOut = document.getElementById('encOut');
+  var copyEnc = document.getElementById('copyEnc');
+  var dlEnc = document.getElementById('dlEnc');
+  var withHeader = document.getElementById('withHeader');
+  var b64In = document.getElementById('b64In');
+  var decBtn = document.getElementById('decBtn');
+  var dlDec = document.getElementById('dlDec');
+  var decStatus = document.getElementById('decStatus');
+  var currentFile = null;
+
+  function readFile(file){
+    currentFile = file;
+    var mime = file.type || 'application/octet-stream';
+    fileMeta.innerHTML = '<b>' + escapeHtml(file.name) + '</b> · ' + fmtBytes(file.size) + ' · ' + escapeHtml(mime);
+    var rd = new FileReader();
+    rd.onload = function(){
+      var b64 = rd.result.split(',')[1] || '';
+      encOut.value = (withHeader.checked ? 'data:' + mime + ';base64,' + b64 : b64);
+      encBtn.disabled = false; copyEnc.disabled = false; dlEnc.disabled = false;
+    };
+    rd.readAsDataURL(file);
+  }
+
+  function fmtBytes(n){
+    if(n < 1024) return n + ' B';
+    if(n < 1048576) return (n/1024).toFixed(1) + ' KB';
+    return (n/1048576).toFixed(2) + ' MB';
+  }
+
+  function escapeHtml(s){ return s.replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+
+  fileInput.addEventListener('change', function(){ if(fileInput.files[0]) readFile(fileInput.files[0]); });
+  dropFile.addEventListener('click', function(){ fileInput.click(); });
+  ['dragover','dragenter'].forEach(function(ev){ dropFile.addEventListener(ev, function(e){ e.preventDefault(); dropFile.classList.add('over'); }); });
+  ['dragleave','drop'].forEach(function(ev){ dropFile.addEventListener(ev, function(e){ e.preventDefault(); dropFile.classList.remove('over'); }); });
+  dropFile.addEventListener('drop', function(e){ if(e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]); });
+  window.addEventListener('dragover', function(e){ e.preventDefault(); });
+  window.addEventListener('drop', function(e){ e.preventDefault(); });
+
+  withHeader.addEventListener('change', function(){
+    if(currentFile) readFile(currentFile);
+  });
+
+  function downloadBlob(blob, name){
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 500);
+  }
+
+  copyEnc.addEventListener('click', function(){
+    encOut.select ? 0 : 0;
+    navigator.clipboard.writeText(encOut.value).then(function(){
+      copyEnc.textContent = '✓ Copied';
+      setTimeout(function(){ copyEnc.textContent = 'Copy'; }, 1200);
+    }).catch(function(){
+      encOut.select(); document.execCommand('copy');
+      copyEnc.textContent = '✓ Copied';
+      setTimeout(function(){ copyEnc.textContent = 'Copy'; }, 1200);
+    });
+  });
+
+  dlEnc.addEventListener('click', function(){
+    downloadBlob(new Blob([encOut.value], {type:'text/plain'}), (currentFile ? currentFile.name + '.b64' : 'data.b64'));
+  });
+
+  var decodedBlob = null, decodedName = 'decoded.bin';
+
+  decBtn.addEventListener('click', function(){
+    decStatus.className = 'status';
+    dlDec.disabled = true;
+    var text = b64In.value.trim();
+    if(!text){ decStatus.textContent = 'Вставьте base64'; decStatus.classList.add('err'); return; }
+    var mime = 'application/octet-stream', name = 'decoded.bin';
+    var payload = text;
+    var header = text.match(/^data:([\s\S]*?);base64,([\s\S]+)$/);
+    if(header){
+      var params = header[1].split(';');
+      mime = params.shift().trim() || 'application/octet-stream';
+      for(var p=0;p<params.length;p++){
+        var kv = params[p].split('=');
+        if(kv[0].trim() === 'filename'){
+          name = decodeURIComponent(kv.slice(1).join('=').replace(/^"|"$/g,'').trim()) || name;
+        }
+      }
+      payload = header[2];
+    } else {
+      var hdr2 = text.match(/^data:([^;]*),([\s\S]+)$/);
+      if(hdr2){
+        mime = hdr2[1].trim() || 'application/octet-stream';
+        payload = hdr2[2];
+      }
+    }
+    payload = payload.replace(/\s+/g, '');
+    if(!/^[A-Za-z0-9+/]*={0,2}$/.test(payload) || payload.length % 4 !== 0){
+      decStatus.textContent = 'Не похоже на base64 (лишние символы или длина не кратна 4)';
+      decStatus.classList.add('err'); return;
+    }
+    try {
+      var bin = atob(payload);
+      var bytes = new Uint8Array(bin.length);
+      for(var i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+      decodedBlob = new Blob([bytes], {type:mime});
+      decodedName = name;
+      decStatus.textContent = 'OK: ' + name + ' · ' + fmtBytes(bytes.length) + ' · ' + mime;
+      decStatus.classList.add('ok');
+      dlDec.disabled = false;
+    } catch(e){
+      decStatus.textContent = 'Ошибка декодирования: ' + e.message;
+      decStatus.classList.add('err');
+    }
+  });
+
+  dlDec.addEventListener('click', function(){
+    if(decodedBlob) downloadBlob(decodedBlob, decodedName);
+  });
+})();
+</script>
+</body>
+</html>
