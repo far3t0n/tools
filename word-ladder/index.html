@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Word Ladder A→B</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;background:#0f1117;color:#e2e8f0;min-height:100vh;padding:2rem}
+.container{max-width:760px;margin:0 auto}
+h1{font-size:1.5rem;margin-bottom:.5rem;color:#f8fafc}
+.sub{color:#94a3b8;font-size:.9rem;margin-bottom:1.5rem}
+.card{background:#1e293b;border-radius:12px;padding:1.25rem;margin-bottom:1rem;border:1px solid #334155}
+label{display:block;font-size:.85rem;color:#94a3b8;margin-bottom:.4rem}
+textarea{width:100%;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#e2e8f0;padding:.75rem;font-family:monospace;font-size:.9rem;resize:vertical;min-height:90px}
+textarea:focus{outline:none;border-color:#3b82f6}
+.row{display:flex;gap:1rem;flex-wrap:wrap;margin-top:.75rem}
+.ctrl{flex:1;min-width:150px}
+input[type=text],select{width:100%;background:#0f172a;border:1px solid #334155;border-radius:8px;color:#e2e8f0;padding:.55rem;font-size:.9rem}
+input[type=text]:focus,select:focus{outline:none;border-color:#3b82f6}
+.btn{background:#3b82f6;color:#fff;border:none;border-radius:8px;padding:.7rem 1.4rem;font-size:.95rem;cursor:pointer;font-weight:500}
+.btn:hover{background:#2563eb}
+.btn.secondary{background:#334155;color:#e2e8f0}
+.btn.secondary:hover{background:#475569}
+.actions{display:flex;gap:.6rem;flex-wrap:wrap;margin-top:1rem}
+.result{background:#0f172a;border-radius:8px;padding:1rem;font-family:monospace;font-size:.95rem;white-space:pre-wrap;word-break:break-all;min-height:60px;border:1px solid #334155}
+.result .empty{color:#475569;font-style:italic}
+.badge{display:inline-block;background:#1e293b;border:1px solid #334155;border-radius:6px;padding:.25rem .5rem;font-size:.75rem;color:#94a3b8;margin-left:.5rem}
+.chain{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.75rem;align-items:center}
+.step{background:#1e293b;border:1px solid #334155;border-radius:8px;padding:.45rem .7rem;font-family:monospace;font-size:.9rem}
+.step.start,.step.end{background:#1d3a2a;border-color:#2f6b4f;color:#7ee2a8}
+.arrow{color:#475569;font-size:.85rem}
+.diff{color:#f59e0b;font-weight:700}
+.meta{font-size:.8rem;color:#64748b;margin-top:.5rem}
+footer{text-align:center;color:#475569;font-size:.8rem;margin-top:2rem}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>Word Ladder <span class="badge">A → B</span></h1>
+<p class="sub">Цепочка из слов: каждый шаг меняет ровно одну букву. Слово-лист (своим или встроенным EN).</p>
+
+<div class="card">
+<div class="row">
+<div class="ctrl">
+<label>Начало (A)</label>
+<input type="text" id="from" placeholder="cat" maxlength="16" autocomplete="off">
+</div>
+<div class="ctrl">
+<label>Конец (B)</label>
+<input type="text" id="to" placeholder="dog" maxlength="16" autocomplete="off">
+</div>
+<div class="ctrl">
+<label>Словник</label>
+<select id="dict">
+<option value="builtin">Встроенный EN</option>
+<option value="custom">Свой список</option>
+</select>
+</div>
+</div>
+<div class="ctrl" style="margin-top:.75rem">
+<label>Своё слово-лист (по строке, для режима «Свой список»)</label>
+<textarea id="words" placeholder="cat&#10;car&#10;bar&#10;dog"></textarea>
+</div>
+<div class="actions">
+<button class="btn" id="go">Найти цепочку</button>
+</div>
+</div>
+
+<div class="card">
+<label>Результат</label>
+<div class="result" id="out"><span class="empty">—</span></div>
+<div class="chain" id="chain"></div>
+<div class="meta" id="meta"></div>
+<div class="actions">
+<button class="btn secondary" id="copy">Копировать</button>
+<button class="btn secondary" id="dl">Скачать .txt</button>
+</div>
+</div>
+</div>
+<footer>word-ladder · tools.far3t0n</footer>
+<script>
+// Встроенный EN словарь: ~400 слов, 3–6 букв, для цепочек
+const BUILTIN = `
+ache act add age ago aid ail air all and ant any ape arc are ark arm art ash ask awe axe bad bag bar bat bay bed bee beg ben bet bid big bin bit boa bog boo bow box boy bun bus but buy cab cad cam can cap car cat coy cog cop cot cow cub cue cup cur cut dab dad dam day den dew did dig dim din dip dog dot dry duck due dug dun dye ear eat eel egg ego elm end era ear eve few fig fin fit fox fry fun gal gam gap gas gat get gey gig gin god goo got gum gun gut had ham hat hay hen her hew hid hip his hit hoe hog hop hot how hub hue hug hum hut ice icy igu ill imp ink inn ion ire irk its jab jag jam jar jaw jay jet jig job jog jot joy jug jut kea keg key kid kin kit lab lad lag lap law lax lay leg let lid lie lip lit log lot low lug mad man map mat maw max may men met mid mix mob mod mop moss mud mug mum nab nag nap net new nib nil nip nit nod nor not now nub nut oak oar oat odd ode off oil old one opt orb ore our out owe owl own pad pal pan paw pay pea peg pen pet pie pig pin pit ply pod pom pop pot pod pow pry pug pup put rag ram ran rap rat raw ray red rib rid rig rim rip rob rod roe rot row rub rue rug rum run rut rye sad sag sap sat saw say sea seg set sew shy sim sin sip sir sit six sky sob sod son sop sow spy sty sub sue sun sup tab tag tan tap tar tax tea ted ten the thy tie tin tip toe ton toe top tow toy tub tug two urn use van vat vet vow wag war was wax way web wed wet who why wig win wit wok won woo yak yam yap yaw yea yes yet yew you zap zed zip zoo
+`.trim();
+const $=id=>document.getElementById(id);
+const BUILTIN_WORDS=BUILTIN.split(/\s+/).map(w=>w.trim().toLowerCase()).filter(Boolean);
+
+function norm(w){return w.toLowerCase().replace(/[^a-zа-яё]/g,'');}
+
+function buildSet(fromWords,extra){
+  const s=new Set();
+  for(const w of fromWords)s.add(w);
+  for(const w of (extra||[]))s.add(w);
+  s.add(norm(fromWords[0]||''));s.add(norm(fromWords[1]||''));
+  return s;
+}
+
+function bfs(start,goal,dict){
+  if(!dict.has(start))return null;
+  if(!dict.has(goal))return null;
+  if(start===goal)return [start];
+  const prev={};
+  const q=[start];prev[start]=null;
+  const letters='abcdefghijklmnopqrstuvwxyz';
+  while(q.length){
+    const cur=q.shift();
+    for(let i=0;i<cur.length;i++){
+      for(const ch of letters){
+        if(ch===cur[i])continue;
+        const nxt=cur.slice(0,i)+ch+cur.slice(i+1);
+        if(nxt in prev)continue;
+        if(dict.has(nxt)){
+          prev[nxt]=cur;
+          if(nxt===goal){
+            const path=[];let p=nxt;
+            while(p){path.unshift(p);p=prev[p];}
+            return path;
+          }
+          q.push(nxt);
+        }
+      }
+    }
+  }
+  return null;
+}
+
+let lastText='';
+
+function doLadder(){
+  const a=norm($('from').value);
+  const b=norm($('to').value);
+  const chainEl=$('chain'),metaEl=$('meta');
+  chainEl.innerHTML='';metaEl.textContent='';
+  if(!a||!b){$('out').innerHTML='<span class="empty">—</span>';return;}
+  if(a.length!==b.length){
+    $('out').textContent='Слова должны быть одинаковой длины.';
+    lastText='';return;
+  }
+  const useCustom=$('dict').value==='custom';
+  let words;
+  if(useCustom){
+    words=$('words').value.split(/\n/).map(norm).filter(Boolean);
+  }else{
+    words=BUILTIN_WORDS;
+  }
+  const dict=new Set(words);
+  dict.add(a);dict.add(b);
+  const path=bfs(a,b,dict);
+  if(!path){
+    $('out').textContent=`Цепочки не найдено: ${a} → ${b}`;
+    lastText='';return;
+  }
+  // Build chain display
+  let html='';
+  for(let i=0;i<path.length;i++){
+    const w=path[i];
+    const cls=i===0?'start':(i===path.length-1?'end':'');
+    if(i>0)html+='<span class="arrow">→</span>';
+    // highlight changed letter
+    if(i>0){
+      const prev=path[i-1];
+      let wi=0,changed='';
+      for(let j=0;j<w.length;j++){
+        if(w[j]!==prev[j]){changed=j;break;}
+      }
+      html+=`<span class="step ${cls}">${w.slice(0,changed)}<span class="diff">${w[changed]}</span>${w.slice(changed+1)}</span>`;
+    }else{
+      html+=`<span class="step ${cls}">${w}</span>`;
+    }
+  }
+  chainEl.innerHTML=html;
+  metaEl.textContent=`Шагов: ${path.length-1} · слов: ${path.length}`;
+  lastText=path.join(' → ');
+  $('out').textContent=lastText;
+}
+
+$('go').addEventListener('click',doLadder);
+$('from').addEventListener('input',doLadder);
+$('to').addEventListener('input',doLadder);
+$('dict').addEventListener('change',doLadder);
+$('words').addEventListener('input',doLadder);
+
+$('copy').addEventListener('click',()=>{
+  if(!lastText)return;
+  navigator.clipboard.writeText(lastText).then(()=>{
+    $('copy').textContent='✓';
+    setTimeout(()=>$('copy').textContent='Копировать',1500);
+  });
+});
+$('dl').addEventListener('click',()=>{
+  if(!lastText)return;
+  const blob=new Blob([lastText],{type:'text/plain'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);
+  a.download='word-ladder.txt';
+  a.click();
+});
+</script>
+</body>
+</html>
