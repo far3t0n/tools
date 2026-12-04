@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🔢 Word Count</title>
+<style>
+:root { --bg: #0f172a; --card: #1e293b; --text: #e2e8f0; --accent: #38bdf8; --border: #334155; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; justify-content: center; padding: 20px; }
+.container { width: 100%; max-width: 640px; }
+h1 { font-size: 1.4rem; margin-bottom: 8px; }
+p.desc { color: #94a3b8; margin-bottom: 16px; font-size: 0.9rem; }
+textarea { width: 100%; min-height: 140px; background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 12px; font-size: 14px; font-family: monospace; resize: vertical; }
+textarea:focus { outline: none; border-color: var(--accent); }
+.results { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+.stat { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 12px; text-align: center; }
+.stat .num { font-size: 1.6rem; font-weight: 700; color: var(--accent); }
+.stat .label { font-size: 0.75rem; color: #94a3b8; margin-top: 4px; }
+.btns { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; }
+button { background: var(--accent); color: #0f172a; border: none; border-radius: 6px; padding: 8px 16px; font-size: 14px; font-weight: 600; cursor: pointer; }
+button:hover { opacity: 0.9; }
+button.secondary { background: #475569; color: #e2e8f0; }
+</style>
+</head>
+<body>
+<div class="container">
+<h1>🔢 Word Count</h1>
+<p class="desc">Слова, строки, символы, предложения, средний размер слова, уникальные слова.</p>
+<textarea id="input" placeholder="Вставь текст сюда..."></textarea>
+<div class="results" id="results"></div>
+<div class="btns">
+<button id="copy">Копировать</button>
+<button class="secondary" id="dl">Скачать .txt</button>
+<button class="secondary" id="clear">Очистить</button>
+</div>
+</div>
+<script>
+(function(){
+const input=document.getElementById('input');
+const results=document.getElementById('results');
+const copyBtn=document.getElementById('copy');
+const dlBtn=document.getElementById('dl');
+const clearBtn=document.getElementById('clear');
+
+function count(){
+const text=input.value;
+const words=text.trim().split(/\s+/).filter(w=>w.length>0);
+const lines=text.split('\n');
+const sentences=text.split(/[.!?]+/).filter(s=>s.trim().length>0);
+const chars=text.length;
+const charsNoSpace=text.replace(/\s/g,'').length;
+const unique=new Set(words.map(w=>w.toLowerCase()));
+const avg=words.length?charsNoSpace/words.length:0;
+
+const data=[
+['Слова',words.length],
+['Уникальные',unique.size],
+['Строки',lines.length],
+['Символы',chars],
+['Без пробелов',charsNoSpace],
+['Предложения',sentences.length],
+['Средний (симв/слово)',avg.toFixed(1)]
+];
+results.innerHTML=data.map(([l,v])=>`<div class="stat"><div class="num">${v}</div><div class="label">${l}</div></div>`).join('');
+}
+
+input.addEventListener('input',count);
+count();
+
+copyBtn.addEventListener('click',()=>{
+const text=input.value;
+if(!text)return;
+const lines=text.split('\n');
+const words=text.trim().split(/\s+/).filter(w=>w.length>0);
+const s=text.split(/[.!?]+/).filter(x=>x.trim().length>0).length;
+const rep=[
+`Слова: ${words.length}`,
+`Уникальные: ${new Set(words.map(w=>w.toLowerCase())).size}`,
+`Строки: ${lines.length}`,
+`Символы: ${text.length}`,
+`Без пробелов: ${text.replace(/\s/g,'').length}`,
+`Предложения: ${s}`,
+`Средний: ${words.length?(text.replace(/\s/g,'').length/words.length).toFixed(1):0}`
+].join('\n');
+navigator.clipboard.writeText(rep).then(()=>{copyBtn.textContent='Скопировано ✓';setTimeout(()=>copyBtn.textContent='Копировать',1500)});
+});
+
+dlBtn.addEventListener('click',()=>{
+const text=input.value;
+if(!text)return;
+const lines=text.split('\n');
+const words=text.trim().split(/\s+/).filter(w=>w.length>0);
+const s=text.split(/[.!?]+/).filter(x=>x.trim().length>0).length;
+const rep=[
+`Слова: ${words.length}`,
+`Уникальные: ${new Set(words.map(w=>w.toLowerCase())).size}`,
+`Строки: ${lines.length}`,
+`Символы: ${text.length}`,
+`Без пробелов: ${text.replace(/\s/g,'').length}`,
+`Предложения: ${s}`,
+`Средний: ${words.length?(text.replace(/\s/g,'').length/words.length).toFixed(1):0}`
+].join('\n');
+const blob=new Blob([rep],{type:'text/plain;charset=utf-8'});
+const a=document.createElement('a');
+a.href=URL.createObjectURL(blob);
+a.download='word-count.txt';
+a.click();
+URL.revokeObjectURL(a.href);
+});
+
+clearBtn.addEventListener('click',()=>{input.value='';count()});
+})();
+</script>
+</body>
+</html>
