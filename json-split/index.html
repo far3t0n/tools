@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSON Split</title>
+<style>
+:root{--bg:#0f1115;--panel:#181c24;--text:#e6e9ef;--muted:#8b93a3;--accent:#4f8cff;--ok:#3fb96f;--err:#e05d5d;--border:#2a3040}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);padding:24px 16px}
+.wrap{max-width:820px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px}
+textarea{width:100%;min-height:140px;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font:13px/1.5 monospace;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:12px}
+label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);cursor:pointer}
+select,input[type=number]{background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:14px}
+input[type=number]{width:70px}
+.output{font:13px/1.6 monospace;background:#10141b;border:1px solid var(--border);border-radius:8px;padding:12px;min-height:60px;max-height:340px;overflow:auto;white-space:pre}
+.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+button{background:var(--accent);border:none;color:#fff;padding:8px 16px;border-radius:8px;font-size:14px;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+button.sec{background:#2a3040}
+.msg{font-size:13px;align-self:center}
+.msg.ok{color:var(--ok)}
+.msg.err{color:var(--err)}
+.item{margin-bottom:10px;border-left:3px solid var(--accent);padding-left:10px}
+.item .name{color:var(--muted);font-size:12px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>JSON Split</h1>
+<p class="sub">JSON-массив → N частей. Равные части, фиксированный размер, по одному элементу. Скачать каждый файл или скопировать.</p>
+
+<div class="panel">
+<textarea id="src" placeholder='[{"id":1,"name":"a"},{"id":2,"name":"b"},{"id":3,"name":"c"}]'></textarea>
+<div class="row">
+<label>режим
+<select id="mode">
+<option value="count">на N частей (равные)</option>
+<option value="size">по K элементов</option>
+<option value="one">по одному элементу</option>
+</select></label>
+<label id="cnt-lab">N <input type="number" id="cnt" value="2" min="1" max="1000"></label>
+<label>префикс <input type="text" id="prefix" value="part" style="background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;width:110px"></label>
+</div>
+<div class="output" id="out"></div>
+<div class="btns">
+<button id="copyall">Копировать всё (разделитель ====)</button>
+<button class="sec" id="dlall">Скачать все (.json)</button>
+<span class="msg" id="msg"></span>
+</div>
+</div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let parts = [];
+
+function parseArr(){
+  const t = $('src').value.trim();
+  if(!t) return [];
+  let v;
+  try { v = JSON.parse(t); } catch(e){ throw new Error('Невалидный JSON: ' + e.message); }
+  if(!Array.isArray(v)){
+    // если объект — пробуем найти первый массивное поле
+    const obj = v;
+    throw new Error('Ожидается массив [ ... ], получен ' + (obj && typeof obj === 'object' ? 'объект' : typeof v));
+  }
+  return v;
+}
+
+function splitArr(arr){
+  const mode = $('mode').value;
+  let res = [];
+  if(mode === 'count'){
+    let n = parseInt($('cnt').value,10) || 1;
+    n = Math.max(1, Math.min(n, 1000));
+    const size = Math.ceil(arr.length / n);
+    for(let i = 0; i < arr.length; i += size) res.push(arr.slice(i, i + size));
+  } else if(mode === 'size'){
+    let k = parseInt($('cnt').value,10) || 1;
+    k = Math.max(1, k);
+    for(let i = 0; i < arr.length; i += k) res.push(arr.slice(i, i + k));
+  } else {
+    res = arr.map(x => [x]);
+  }
+  return res;
+}
+
+function render(){
+  $('msg').textContent = '';
+  $('msg').className = 'msg';
+  try {
+    const arr = parseArr();
+    if(arr.length === 0){ parts = []; $('out').textContent = 'Пустой массив — нечего делить.'; return; }
+    parts = splitArr(arr);
+    const pre = $('prefix').value || 'part';
+    $('out').innerHTML = parts.map((p, i) =>
+      `<div class="item"><div class="name">${pre}_${String(i+1).padStart(2,'0')}.json — ${p.length} элем.</div>${escapeHtml(JSON.stringify(p, null, 2))}</div>`
+    ).join('');
+    $('msg').textContent = `Готово: ${parts.length} частей из ${arr.length} элементов.`;
+    $('msg').className = 'msg ok';
+  } catch(e){
+    parts = [];
+    $('out').textContent = '';
+    $('msg').textContent = e.message;
+    $('msg').className = 'msg err';
+  }
+}
+
+function escapeHtml(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function dl(name, text){
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], {type:'application/json'}));
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+$('mode').addEventListener('change', () => {
+  $('cnt-lab').firstChild.textContent = $('mode').value === 'count' ? 'N ' : 'K ';
+  render();
+});
+['src','cnt','prefix'].forEach(id => { $(id).addEventListener('input', render); });
+
+$('copyall').addEventListener('click', () => {
+  if(!parts.length) return;
+  const pre = $('prefix').value || 'part';
+  const txt = parts.map((p,i) => `===== ${pre}_${String(i+1).padStart(2,'0')}.json =====\n${JSON.stringify(p, null, 2)}`).join('\n\n');
+  navigator.clipboard.writeText(txt)
+    .then(() => {
+      $('msg').textContent = 'Скопировано.';
+      $('msg').className = 'msg ok';
+    })
+    .catch(e => {
+      $('msg').textContent = 'Ошибка копирования: ' + e.message;
+      $('msg').className = 'msg err';
+    });
+});
+
+$('dlall').addEventListener('click', () => {
+  if(!parts.length) return;
+  const pre = $('prefix').value || 'part';
+  parts.forEach((p,i) => setTimeout(() => dl(`${pre}_${String(i+1).padStart(2,'0')}.json`, JSON.stringify(p, null, 2)), i * 150));
+  $('msg').textContent = `Скачиваю ${parts.length} файлов...`;
+  $('msg').className = 'msg ok';
+});
+
+render();
+</script>
+</body>
+</html>
