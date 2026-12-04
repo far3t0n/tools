@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Список → slugs</title>
+<style>
+:root{--bg:#0f1115;--panel:#181c24;--text:#e6e9ef;--muted:#8b93a3;--accent:#4f8cff;--ok:#3fb96f;--border:#2a3040}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);padding:24px 16px}
+.wrap{max-width:760px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px}
+textarea{width:100%;min-height:120px;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font:14px/1.5 monospace;resize:vertical}
+label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);margin-top:10px;cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent);width:16px;height:16px}
+input[type=number]{width:80px;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:4px 8px}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:12px}
+.output{font:14px/1.6 monospace;background:#10141b;border:1px solid var(--border);border-radius:8px;padding:12px;min-height:44px;white-space:pre-wrap;word-break:break-all;color:var(--ok)}
+.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+button{background:var(--accent);border:none;color:#fff;padding:8px 16px;border-radius:8px;font-size:14px;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+button.sec{background:#2a3040}
+.copy-ok{color:var(--ok);font-size:13px;align-self:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Список → slugs</h1>
+<p class="sub">Каждая строка → свой slug. Транслитерация RU→EN, дефисы, лимит длины. Пустые строки пропускаются.</p>
+
+<div class="panel">
+<textarea id="src" placeholder="Одна строка — один slug&#10;Привет, мир!&#10;My Cool Post 2026&#10;Часть 2: итоги"></textarea>
+<div class="row">
+<label><input type="checkbox" id="translit" checked> транслитерация (ru→en)</label>
+<label><input type="checkbox" id="lower" checked> нижний регистр</label>
+<label>лимит символов <input type="number" id="maxlen" value="60" min="0" max="200"></label>
+</div>
+<div class="output" id="out"></div>
+<div class="btns">
+<button id="copy">Копировать</button>
+<button class="sec" id="dl">Скачать .txt</button>
+<button class="sec" id="clear">Очистить</button>
+<span class="copy-ok" id="msg"></span>
+</div>
+</div>
+</div>
+<script>
+const T = {
+ а:'a',б:'b',в:'v',г:'g',д:'d',е:'e',ё:'e',ж:'zh',з:'z',и:'i',й:'y',к:'k',л:'l',м:'m',
+ н:'n',о:'o',п:'p',р:'r',с:'s',т:'t',у:'u',ф:'f',х:'kh',ц:'ts',ч:'ch',ш:'sh',щ:'shch',
+ ъ:'',ы:'y',ь:'',э:'e',ю:'yu',я:'ya',
+ А:'A',Б:'B',В:'V',Г:'G',Д:'D',Е:'E',Ё:'E',Ж:'Zh',З:'Z',И:'I',Й:'Y',К:'K',Л:'L',М:'M',
+ Н:'N',О:'O',П:'P',Р:'R',С:'S',Т:'T',У:'U',Ф:'F',Х:'Kh',Ц:'Ts',Ч:'Ch',Ш:'Sh',Щ:'Shch',
+ Ъ:'',Ы:'Y',Ь:'',Э:'E',Ю:'Yu',Я:'Ya'
+};
+const $ = id => document.getElementById(id);
+function translit(s){ return [...s].map(c => T[c] !== undefined ? T[c] : c).join(''); }
+function oneSlug(line){
+ let s = line;
+ if($('translit').checked) s = translit(s);
+ if($('lower').checked) s = s.toLowerCase();
+ s = s.replace(/[^a-z0-9\s_-]/gi,'');
+ s = s.replace(/\s+/g,'-');
+ s = s.replace(/[-_]+/g,'-');
+ s = s.replace(/^-+|-+$/g,'');
+ const max = parseInt($('maxlen').value,10)||0;
+ if(max>0 && s.length>max) s = s.slice(0,max).replace(/-+$/,'');
+ return s;
+}
+function run(){
+ const lines = $('src').value.split('\n');
+ const out = lines.map(oneSlug).filter(s=>s!=='');
+ $('out').textContent = out.join('\n');
+}
+['src','translit','lower','maxlen'].forEach(id=>{
+ const el = $(id);
+ el.addEventListener('input',run);
+ el.addEventListener('change',run);
+});
+function flash(t){ $('msg').textContent=t; setTimeout(()=>{$('msg').textContent='';},1500); }
+$('copy').onclick = async () => {
+ const v = $('out').textContent;
+ if(!v) return;
+ try{ await navigator.clipboard.writeText(v); }catch(e){
+  const ta=document.createElement('textarea'); ta.value=v; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+ }
+ flash('скопировано');
+};
+$('dl').onclick = () => {
+ const v = $('out').textContent;
+ if(!v) return;
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob([v],{type:'text/plain'}));
+ a.download='slugs.txt'; a.click();
+ flash('скачано');
+};
+$('clear').onclick = () => { $('src').value=''; run(); };
+run();
+</script>
+</body>
+</html>
