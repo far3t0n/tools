@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Wrap — Tools</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,sans-serif;background:#0f1117;color:#e4e4e7;min-height:100vh;padding:24px 16px}
+.container{max-width:860px;margin:0 auto}
+h1{font-size:1.4rem;margin-bottom:4px;color:#a78bfa}
+.sub{color:#71717a;font-size:.85rem;margin-bottom:20px}
+.card{background:#1a1d27;border:1px solid #2a2d3a;border-radius:10px;padding:16px;margin-bottom:14px}
+label{display:block;font-size:.8rem;color:#9ca3af;margin-bottom:6px;font-weight:600}
+textarea{width:100%;background:#0f1117;border:1px solid #2a2d3a;border-radius:6px;color:#e4e4e7;padding:10px 12px;font-size:.9rem;font-family:inherit;resize:vertical;min-height:140px}
+textarea:focus{outline:none;border-color:#a78bfa}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+.row .card{flex:1;min-width:160px}
+input[type=number]{width:100%;background:#0f1117;border:1px solid #2a2d3a;border-radius:6px;color:#e4e4e7;padding:10px 12px;font-size:.9rem;font-family:inherit}
+input[type=number]:focus{outline:none;border-color:#a78bfa}
+.opts{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px}
+.opts label{display:flex;align-items:center;gap:6px;font-size:.85rem;color:#9ca3af;cursor:pointer;margin:0}
+.opts input[type=checkbox]{accent-color:#a78bfa;width:16px;height:16px}
+.btn{background:#a78bfa;color:#0f1117;border:none;border-radius:6px;padding:10px 22px;font-size:.95rem;font-weight:700;cursor:pointer;transition:background .15s}
+.btn:hover{background:#c4b5fd}
+.btn.secondary{background:#2a2d3a;color:#e4e4e7}
+.btn.secondary:hover{background:#3a3d4a}
+.actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.result{background:#0f1117;border:1px solid #2a2d3a;border-radius:8px;padding:14px;margin-top:14px;min-height:80px;font-size:.9rem;line-height:1.5;white-space:pre-wrap;word-break:break-word;font-family:ui-monospace,monospace}
+.stats{font-size:.8rem;color:#71717a;margin-top:8px}
+.stats b{color:#a78bfa}
+.copy-hint{font-size:.75rem;color:#71717a;margin-top:4px;opacity:0;transition:opacity .2s}
+.copy-hint.show{opacity:1}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>✂️ Text Wrap</h1>
+<p class="sub">Перенос текста по словам или по символам. Для email, коммитов, конфигов.</p>
+
+<div class="card">
+<label>Текст</label>
+<textarea id="src" placeholder="Вставьте текст…"></textarea>
+</div>
+
+<div class="row">
+<div class="card">
+<label>Ширина, символов</label>
+<input type="number" id="width" value="80" min="1" max="5000">
+</div>
+<div class="card">
+<label>Режим</label>
+<div class="opts" style="margin-top:2px">
+<label><input type="radio" name="mode" value="words" checked> по словам</label>
+<label><input type="radio" name="mode" value="chars"> по символам</label>
+</div>
+</div>
+</div>
+
+<div class="card">
+<div class="opts">
+<label><input type="checkbox" id="indent"> отступ 2 сп. с 2-й строки</label>
+<label><input type="checkbox" id="keep-blanks"> сохранять пустые строки</label>
+</div>
+<div class="actions">
+<button class="btn" id="wrap">Wrap</button>
+<button class="btn secondary" id="copy">Копировать</button>
+<button class="btn secondary" id="dl">Скачать .txt</button>
+<button class="btn secondary" id="clear">Очистить</button>
+</div>
+<div class="copy-hint" id="hint">Скопировано ✓</div>
+</div>
+
+<div class="result" id="out"></div>
+<div class="stats" id="stats"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+function wrapWords(text, width, indent, keepBlanks) {
+  const lines = [];
+  const start = indent ? '  ' : '';
+  for (const raw of text.split('\n')) {
+    if (!raw.trim()) { if (keepBlanks) lines.push(''); continue; }
+    const words = raw.split(/\s+/).filter(Boolean);
+    let line = '';
+    for (const w of words) {
+      if (!line) line = w;
+      else if ((line.length + 1 + w.length) <= width) line += ' ' + w;
+      else { lines.push(line); line = start + w; }
+    }
+    lines.push(line);
+  }
+  return lines.join('\n');
+}
+function wrapChars(text, width, keepBlanks) {
+  const lines = [];
+  for (const raw of text.split('\n')) {
+    if (!raw) { if (keepBlanks) lines.push(''); continue; }
+    for (let i = 0; i < raw.length; i += width) lines.push(raw.slice(i, i + width));
+  }
+  return lines.join('\n');
+}
+function doWrap() {
+  const text = $('src').value;
+  const w = Math.max(1, parseInt($('width').value) || 80);
+  const mode = document.querySelector('input[name=mode]:checked').value;
+  const ind = $('indent').checked;
+  const out = mode === 'words' ? wrapWords(text, w, ind, $('keep-blanks').checked) : wrapChars(text, w, $('keep-blanks').checked);
+  $('out').textContent = out;
+  const nLines = out ? out.split('\n').length : 0;
+  const maxLen = out ? Math.max(0, ...out.split('\n').map(l => l.length)) : 0;
+  $('stats').innerHTML = out ? `<b>${nLines}</b> строк · самая длинная <b>${maxLen}</b> симв.` : '';
+}
+function copyOut() {
+  if (!$('out').textContent) return;
+  const txt = $('out').textContent;
+  const done = () => { $('hint').classList.add('show'); setTimeout(() => $('hint').classList.remove('show'), 1500); };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(txt).then(done, () => fallbackCopy(txt, done));
+  } else fallbackCopy(txt, done);
+}
+function fallbackCopy(txt, done) {
+  const ta = document.createElement('textarea');
+  ta.value = txt; ta.style.cssText = 'position:fixed;opacity:0';
+  document.body.appendChild(ta); ta.select();
+  try { document.execCommand('copy'); done(); } catch(e) {}
+  document.body.removeChild(ta);
+}
+function download() {
+  if (!$('out').textContent) return;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([$('out').textContent], {type:'text/plain'}));
+  a.download = 'wrapped.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+$('wrap').onclick = doWrap;
+$('copy').onclick = copyOut;
+$('dl').onclick = download;
+$('clear').onclick = () => { $('src').value = ''; $('out').textContent = ''; $('stats').textContent = ''; };
+document.querySelectorAll('input[name=mode],#width,#indent,#keep-blanks').forEach(el => el.addEventListener('change', doWrap));
+$('src').addEventListener('input', () => { if ($('out').textContent) doWrap(); });
+</script>
+<script src="../tools-nav.js"></script>
+</body>
+</html>
