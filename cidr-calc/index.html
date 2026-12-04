@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CIDR Calc</title>
+<style>
+:root{--bg:#0f1115;--panel:#181b22;--accent:#4f8cff;--text:#e8eaf0;--muted:#8b91a0;--line:#2a2f3a;--ok:#3fb96b;--err:#e5484d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:24px 16px 48px}
+.wrap{max-width:720px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+p.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+input[type=text]{width:100%;background:#0d0f13;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:12px;font:14px ui-monospace,Menlo,Consolas,monospace}
+input:focus{outline:none;border-color:var(--accent)}
+button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px 16px;font:inherit;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+button.ghost:hover{border-color:var(--accent);filter:none}
+.out{background:#0d0f13;border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.7 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto;min-height:44px}
+.out .err{color:var(--err)}
+.out .ok{color:var(--ok)}
+.out .lbl{color:var(--muted)}
+.stats{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
+.stat{background:#0d0f13;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13px}
+.stat b{color:var(--accent)}
+.copy-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ok);color:#fff;padding:8px 18px;border-radius:20px;opacity:0;transition:all .25s;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CIDR Calc</h1>
+  <p class="sub">Введи IP или CIDR — получи сеть, маску, диапазон, количество хостов. 0 deps.</p>
+
+  <div class="card">
+    <label>IP / CIDR</label>
+    <input type="text" id="in" placeholder="192.168.1.0/24 или 10.0.0.5" autocomplete="off" spellcheck="false">
+    <div class="copy-row">
+      <button id="calc">Рассчитать</button>
+      <button id="clear" class="ghost">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>Результат</label>
+    <div class="out" id="out">—</div>
+    <div class="stats" id="stats"></div>
+    <div class="copy-row">
+      <button id="copy">Копировать</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast">Скопировано</div>
+<script>
+const $=id=>document.getElementById(id);
+const toastEl=$('toast');let toastT;
+function toast(msg){toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('show'),1500);}
+function copy(text,msg){
+  const done=()=>toast(msg||'Скопировано');
+  const fail=()=>toast('Не удалось скопировать');
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done,fail);}
+  else{
+    const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy')?done():fail();}catch(e){fail();}
+    document.body.removeChild(ta);
+  }
+}
+
+function ipToU32(ip){
+  const parts=ip.split('.');
+  if(parts.length!==4)return null;
+  let n=0;
+  for(let i=0;i<4;i++){
+    if(!/^\d+$/.test(parts[i]))return null;
+    const v=+parts[i];
+    if(v>255)return null;
+    n=(n<<8)|v;
+  }
+  return n>>>0;
+}
+function u32ToIp(n){
+  return ((n>>>24)&255)+'.'+((n>>>16)&255)+'.'+((n>>>8)&255)+'.'+(n&255);
+}
+function u32ToHex(n){
+  return '0x'+n.toString(16).padStart(8,'0');
+}
+
+let lastText='';
+
+function calc(){
+  const raw=$('in').value.trim();
+  const out=$('out');
+  const stats=$('stats');
+  stats.innerHTML='';
+  if(!raw){out.textContent='—';lastText='';return;}
+
+  const m=raw.match(/^(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(?:\/(\d{1,2}))?$/);
+  if(!m){out.innerHTML='<div class="err">Неверный формат. Пример: 192.168.1.0/24</div>';lastText='';return;}
+
+  const ipStr=m[1];
+  const prefix=m[2]!==undefined?+m[2]:32;
+
+  const ip=ipToU32(ipStr);
+  if(ip===null){out.innerHTML='<div class="err">Неверный IP: '+ipStr.replace(/</g,'&lt;')+'</div>';lastText='';return;}
+  if(prefix<0||prefix>32){out.innerHTML='<div class="err">Префикс должен быть 0–32</div>';lastText='';return;}
+
+  const mask=prefix===0?0:(0xFFFFFFFF<<(32-prefix))>>>0;
+  const net=(ip&mask)>>>0;
+  const hostMask=(~mask)>>>0;
+  const broadcast=(net|hostMask)>>>0;
+  const total=2n**BigInt(32-prefix);
+  let usable, firstHost, lastHost;
+  if(prefix>=32){
+    usable=0n; firstHost=net; lastHost=net;
+  } else if(prefix===31){
+    usable=0n; firstHost=net; lastHost=broadcast;
+  } else if(prefix===0){
+    usable=total; firstHost=net; lastHost=broadcast;
+  } else {
+    usable=total-2n; firstHost=(net+1)>>>0; lastHost=(broadcast-1)>>>0;
+  }
+
+  const maskStr=u32ToIp(mask);
+  const netStr=u32ToIp(net);
+  const bcastStr=u32ToIp(broadcast);
+  const firstStr=u32ToIp(firstHost);
+  const lastStr=u32ToIp(lastHost);
+
+  let html='';
+  html+='<div class="ok">IP:        '+ipStr+'</div>';
+  html+='<div class="lbl">Префикс:   /'+prefix+'</div>';
+  html+='<div>Сеть:      '+netStr+'/'+prefix+'</div>';
+  html+='<div>Маска:     '+maskStr+' ('+u32ToHex(mask)+')</div>';
+  html+='<div>Диапазон:  '+firstStr+' — '+lastStr+'</div>';
+  html+='<div>Бroadcast: '+bcastStr+'</div>';
+  out.innerHTML=html;
+
+  stats.innerHTML=
+    '<div class="stat">Всего адресов: <b>'+total.toString()+'</b></div>'+
+    '<div class="stat">Исп. хосты: <b>'+usable.toString()+'</b></div>'+
+    '<div class="stat">1-й хост: <b>'+u32ToIp(firstHost)+'</b></div>'+
+    '<div class="stat">Посл. хост: <b>'+u32ToIp(lastHost)+'</b></div>';
+
+  lastText='IP: '+ipStr+'\nСеть: '+netStr+'/'+prefix+'\nМаска: '+maskStr+'\nДиапазон: '+firstStr+' — '+lastStr+'\nBroadcast: '+bcastStr+'\nВсего: '+total.toString()+'\nИсп. хосты: '+usable.toString();
+}
+
+$('in').addEventListener('input',calc);
+$('calc').addEventListener('click',calc);
+$('clear').addEventListener('click',()=>{$('in').value='';$('out').textContent='—';$('stats').innerHTML='';lastText='';});
+$('copy').addEventListener('click',()=>{if(!lastText){toast('Нечего копировать');return;}copy(lastText);});
+</script>
+</body>
+</html>
