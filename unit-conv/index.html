@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Unit Conv — конвертер единиц</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:720px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.tabs { display:flex; gap:8px; margin-bottom:16px; flex-wrap:wrap; }
+.tab { background:transparent; border:1px solid #2c313c; color:var(--mut); border-radius:8px; padding:8px 16px; font-size:14px; cursor:pointer; }
+.tab.active { background:var(--acc); border-color:var(--acc); color:#fff; }
+.row { display:flex; gap:12px; align-items:flex-end; margin-bottom:14px; flex-wrap:wrap; }
+.field { display:flex; flex-direction:column; gap:4px; }
+.field label { font-size:12px; color:var(--mut); }
+input[type="number"] { background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:10px 12px; font-size:16px; width:180px; font-family:ui-monospace,Menlo,Consolas,monospace; }
+input[type="number"]:focus { outline:none; border-color:var(--acc); }
+select { background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:10px 12px; font-size:14px; min-width:160px; cursor:pointer; }
+select:focus { outline:none; border-color:var(--acc); }
+.btn-row { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:10px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:10px 18px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+.result { background:#12141a; border:1px solid #262a33; border-radius:10px; padding:16px; margin-top:10px; font-size:22px; font-family:ui-monospace,Menlo,Consolas,monospace; color:var(--ok); min-height:56px; display:flex; align-items:center; }
+.result .val { font-weight:600; }
+.result .unit { color:var(--mut); font-size:15px; margin-left:6px; }
+.status { font-size:12px; padding:6px 0; min-height:20px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.formula { font-size:12px; color:var(--mut); margin-top:8px; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Unit Conv</h1>
+  <p class="sub">Конвертер единиц: длина, масса, температура, скорость, площадь, объём, время, данные.</p>
+
+  <div class="card">
+    <div class="tabs" id="tabs"></div>
+
+    <div class="row">
+      <div class="field">
+        <label>Значение</label>
+        <input type="number" id="val" step="any" value="1">
+      </div>
+      <div class="field">
+        <label>Из</label>
+        <select id="from"></select>
+      </div>
+      <div class="field">
+        <label>В</label>
+        <select id="to"></select>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button id="btnConv">Конвертировать</button>
+      <button id="btnSwap" class="ghost">⇄ Swap</button>
+      <button id="btnClear" class="ghost">Очистить</button>
+    </div>
+
+    <div class="result" id="result">—</div>
+    <div class="status" id="st"></div>
+    <div class="formula" id="formula"></div>
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:13px;color:var(--mut);margin:0 0 10px;">Быстрые пары</h2>
+    <div id="quick" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:8px;"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  'use strict';
+
+  var CATEGORIES = {
+    'Длина': {
+      units: {
+        'мм': 0.001, 'см': 0.01, 'м': 1, 'км': 1000,
+        'дюйм': 0.0254, 'фут': 0.3048, 'ярд': 0.9144, 'миля': 1609.344,
+        'миля (морская)': 1852
+      }
+    },
+    'Масса': {
+      units: {
+        'мг': 0.000001, 'г': 0.001, 'кг': 1, 'т': 1000,
+        'унция': 0.028349523125, 'фунт': 0.45359237, 'стоун': 6.35029318,
+        'тонна (длинная)': 1016.0469088, 'тонна (короткая)': 907.18474
+      }
+    },
+    'Температура': {
+      type: 'temperature',
+      units: ['°C', '°F', 'K']
+    },
+    'Скорость': {
+      units: {
+        'м/с': 1, 'км/ч': 1/3.6, 'миль/ч': 0.44704, 'узел': 0.514444444,
+        'фут/с': 0.3048
+      }
+    },
+    'Площадь': {
+      units: {
+        'мм²': 0.000001, 'см²': 0.0001, 'м²': 1, 'гектар': 10000, 'км²': 1000000,
+        'дюйм²': 0.00064516, 'фут²': 0.09290304, 'акр': 4046.8564224, 'миля²': 2589988.110336
+      }
+    },
+    'Объём': {
+      units: {
+        'мл': 0.001, 'л': 1, 'м³': 1000,
+        'чашка (US)': 0.2365882365, 'пинта (US)': 0.473176473, 'кварт (US)': 0.946352946,
+        'галлон (US)': 3.785411784, 'галлон (UK)': 4.54609,
+        'стакан (US)': 0.24, 'фл. унция (US)': 0.0295735295625
+      }
+    },
+    'Время': {
+      units: {
+        'мс': 0.001, 'с': 1, 'мин': 60, 'ч': 3600, 'сут': 86400,
+        'нед': 604800, 'мес (30д)': 2592000, 'год (365д)': 31536000
+      }
+    },
+    'Данные': {
+      units: {
+        'бит': 0.125, 'Б': 1, 'КБ': 1024, 'МБ': 1048576, 'ГБ': 1073741824, 'ТБ': 1099511627776,
+        'КиБ (10^3)': 1000, 'МиБ (10^6)': 1000000, 'ГиБ (10^9)': 1000000000, 'ТиБ (10^12)': 1000000000000
+      }
+    },
+    'Давление': {
+      units: {
+        'Па': 1, 'кПа': 1000, 'МПа': 1000000, 'бар': 100000, 'атм': 101325,
+        'мм рт.ст.': 133.322368, 'psi': 6894.757293168
+      }
+    },
+    'Энергия': {
+      units: {
+        'Дж': 1, 'кДж': 1000, 'МДж': 1000000, 'ккал': 4184, 'кВт·ч': 3600000,
+        'электрон-вольт': 1.602176634e-19
+      }
+    }
+  };
+
+  var TAB_ORDER = ['Длина','Масса','Температура','Скорость','Площадь','Объём','Время','Данные','Давление','Энергия'];
+
+  var tabsEl = document.getElementById('tabs');
+  var fromEl = document.getElementById('from');
+  var toEl = document.getElementById('to');
+  var valEl = document.getElementById('val');
+  var resultEl = document.getElementById('result');
+  var stEl = document.getElementById('st');
+  var formulaEl = document.getElementById('formula');
+  var quickEl = document.getElementById('quick');
+
+  var activeCat = 'Длина';
+
+  function buildTabs(){
+    tabsEl.innerHTML = '';
+    TAB_ORDER.forEach(function(cat){
+      var b = document.createElement('button');
+      b.className = 'tab' + (cat === activeCat ? ' active' : '');
+      b.textContent = cat;
+      b.onclick = function(){
+        activeCat = cat;
+        buildTabs();
+        buildSelects();
+        convert();
+      };
+      tabsEl.appendChild(b);
+    });
+  }
+
+  function getUnitNames(){
+    var c = CATEGORIES[activeCat];
+    return c.type === 'temperature' ? c.units : Object.keys(c.units);
+  }
+
+  function buildSelects(){
+    var names = getUnitNames();
+    fromEl.innerHTML = '';
+    toEl.innerHTML = '';
+    names.forEach(function(u){
+      fromEl.add(new Option(u, u));
+      toEl.add(new Option(u, u));
+    });
+    fromEl.selectedIndex = 0;
+    toEl.selectedIndex = Math.min(1, names.length - 1);
+  }
+
+  function convTemp(val, from, to){
+    if (from === to) return val;
+    var c;
+    if (from === '°C') c = val;
+    else if (from === '°F') c = (val - 32) * 5/9;
+    else c = val - 273.15;
+    if (to === '°C') return c;
+    if (to === '°F') return c * 9/5 + 32;
+    return c + 273.15;
+  }
+
+  function fmt(n){
+    if (!isFinite(n)) return '∞';
+    if (n === 0) return '0';
+    var abs = Math.abs(n);
+    if (abs >= 1e15 || abs < 1e-9) return n.toExponential(6);
+    var s = n.toFixed(10);
+    s = s.replace(/\.?0+$/, '');
+    return s;
+  }
+
+  function convert(){
+    var v = parseFloat(valEl.value);
+    if (isNaN(v)) {
+      resultEl.innerHTML = '—';
+      stEl.className = 'status bad';
+      stEl.textContent = 'Введите число';
+      formulaEl.textContent = '';
+      return;
+    }
+    var from = fromEl.value, to = toEl.value;
+    var cat = CATEGORIES[activeCat];
+    var res;
+
+    if (cat.type === 'temperature'){
+      res = convTemp(v, from, to);
+    } else {
+      res = v * cat.units[from] / cat.units[to];
+    }
+
+    var r = fmt(res);
+    resultEl.innerHTML = '<span class="val">' + r + '</span><span class="unit">' + to + '</span>';
+
+    var formula;
+    if (cat.type === 'temperature'){
+      formula = 'Температура: ' + v + ' ' + from + ' → ' + r + ' ' + to;
+    } else {
+      formula = v + ' ' + from + ' × ' + cat.units[from] + ' ÷ ' + cat.units[to] + ' = ' + r + ' ' + to;
+    }
+    formulaEl.textContent = formula;
+    stEl.className = 'status';
+    stEl.textContent = '';
+  }
+
+  document.getElementById('btnConv').addEventListener('click', convert);
+  document.getElementById('btnSwap').addEventListener('click', function(){
+    var a = fromEl.value;
+    fromEl.value = toEl.value;
+    toEl.value = a;
+    convert();
+  });
+  document.getElementById('btnClear').addEventListener('click', function(){
+    valEl.value = '';
+    resultEl.innerHTML = '—';
+    stEl.className = 'status';
+    stEl.textContent = '';
+    formulaEl.textContent = '';
+  });
+
+  valEl.addEventListener('input', convert);
+  fromEl.addEventListener('change', convert);
+  toEl.addEventListener('change', convert);
+
+  // Quick pairs
+  var QUICK = [
+    ['Длина','м','фут'], ['Длина','км','миля'],
+    ['Масса','кг','фунт'], ['Масса','г','унция'],
+    ['Температура','°C','°F'], ['Температура','°C','K'],
+    ['Скорость','км/ч','миль/ч'],
+    ['Объём','л','галлон (US)'],
+    ['Время','ч','мин'],
+    ['Данные','МБ','КБ'],
+    ['Площадь','м²','фут²'],
+    ['Давление','атм','psi']
+  ];
+
+  QUICK.forEach(function(q){
+    var b = document.createElement('button');
+    b.className = 'ghost';
+    b.style.cssText = 'text-align:left;font-size:13px;padding:8px 12px;';
+    b.textContent = q[1] + ' → ' + q[2] + ' (' + q[0] + ')';
+    b.onclick = function(){
+      activeCat = q[0];
+      buildTabs();
+      buildSelects();
+      fromEl.value = q[1];
+      toEl.value = q[2];
+      convert();
+    };
+    quickEl.appendChild(b);
+  });
+
+  buildTabs();
+  buildSelects();
+  convert();
+})();
+</script>
+</body>
+</html>
