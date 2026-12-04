@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>slug-from-url — slug из URL</title>
+    <style>
+        :root {
+            --bg: #000;
+            --green: #00ff41;
+            --green-dim: #008f11;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: var(--bg);
+            color: var(--green);
+            font-family: 'Courier New', monospace;
+            padding: 24px;
+            font-size: 14px;
+            line-height: 1.6;
+        }
+        .header { font-weight: bold; margin-bottom: 16px; font-size: 16px; }
+        .back { color: var(--green-dim); text-decoration: none; font-size: 12px; }
+        .back:hover { color: var(--green); }
+        .row { display: flex; gap: 8px; margin-bottom: 12px; }
+        textarea {
+            flex: 1; background: #0a0a0a; border: 1px solid var(--green-dim);
+            color: var(--green); font-family: inherit; font-size: 14px;
+            padding: 12px; min-height: 100px; resize: vertical; outline: none;
+        }
+        textarea:focus { border-color: var(--green); }
+        .options { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; font-size: 13px; }
+        .options label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+        .options input[type=checkbox] { accent-color: var(--green); }
+        .result-box {
+            background: #0a0a0a; border: 1px solid var(--green-dim);
+            padding: 12px; margin-bottom: 12px; word-break: break-all;
+            min-height: 48px; display: flex; align-items: center;
+        }
+        .result-text { flex: 1; font-size: 16px; font-weight: bold; }
+        .result-text.empty { color: var(--green-dim); font-weight: normal; font-size: 13px; }
+        .btns { display: flex; gap: 8px; }
+        button {
+            background: transparent; border: 1px solid var(--green);
+            color: var(--green); font-family: inherit; font-size: 13px;
+            padding: 8px 16px; cursor: pointer;
+        }
+        button:hover { background: var(--green); color: var(--bg); }
+        .copy-flash { color: #fff !important; }
+        .stats { color: var(--green-dim); font-size: 12px; margin-top: 8px; }
+        .parse { color: var(--green-dim); font-size: 12px; margin-bottom: 12px; word-break: break-all; }
+    </style>
+</head>
+<body>
+    <a href="../" class="back">← tools</a>
+    <div class="header">SLUG-FROM-URL</div>
+
+    <div class="row">
+        <textarea id="input" placeholder="Вставьте URL…&#10;Пример: https://example.com/blogs/2026/12/Мой-пост?src=ref&amp;utm=1#top"></textarea>
+    </div>
+
+    <div class="parse" id="parse"></div>
+
+    <div class="options">
+        <label><input type="checkbox" id="opt-domain" checked> домен</label>
+        <label><input type="checkbox" id="opt-digits" checked> цифры</label>
+        <label><input type="checkbox" id="opt-translit" checked> транслит (кириллица)</label>
+    </div>
+
+    <div class="result-box">
+        <span class="result-text empty" id="result">—</span>
+    </div>
+
+    <div class="btns">
+        <button id="btn-copy">Копировать</button>
+        <button id="btn-clear">Очистить</button>
+    </div>
+    <div class="stats" id="stats"></div>
+
+    <script>
+    const TRANSLIT = {
+        'а':'a','б':'b','в':'v','г':'g','д':'d','е':'e','ё':'e','ж':'zh',
+        'з':'z','и':'i','й':'y','к':'k','л':'l','м':'m','н':'n','о':'o',
+        'п':'p','р':'r','с':'s','т':'t','у':'u','ф':'f','х':'h','ц':'ts',
+        'ч':'ch','ш':'sh','щ':'shch','ъ':'','ы':'y','ь':'','э':'e',
+        'ю':'yu','я':'ya'
+    };
+    const TRANSLIT_UC = {};
+    for (const [k, v] of Object.entries(TRANSLIT)) {
+        if (v) TRANSLIT_UC[k.toUpperCase()] = v[0].toUpperCase() + v.slice(1);
+        else TRANSLIT_UC[k.toUpperCase()] = '';
+    }
+
+    function isCyrillic(ch) { const c=ch.charCodeAt(0); return (c>=0x0410 && c<=0x042F) || (c>=0x0430 && c<=0x044F) || c===0x0401 || c===0x0451; }
+
+    function slugifyPath(text) {
+        const useDigits = document.getElementById('opt-digits').checked;
+        const useTranslit = document.getElementById('opt-translit').checked;
+
+        let out = '';
+        for (const ch of text) {
+            if (ch >= 'a' && ch <= 'z') out += ch;
+            else if (ch >= 'A' && ch <= 'Z') out += ch.toLowerCase();
+            else if (ch >= '0' && ch <= '9') { if (useDigits) out += ch; }
+            else if (ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "-" || ch === "_") out += "_";
+            else {
+                let mapped = null;
+                if (useTranslit) {
+                    if (useTranslit && isCyrillic(ch)) { const lc=ch.toLowerCase(); const m=TRANSLIT[lc]; if(m!==undefined) out+=m; }
+                }
+                if (mapped !== null) out += mapped;
+            }
+        }
+        return out
+            .replace(/_+/g, '-')
+            .replace(/-+/g, '-')
+            .replace(/^-+/, '')
+            .replace(/-+$/, '');
+    }
+
+    function slugifyDomain(domain) {
+        // домен: просто нижний регистр, цифры разрешены, без спецобработки
+        return domain.toLowerCase().replace(/\./g, '-');
+    }
+
+    function update() {
+        const raw = document.getElementById('input').value.trim();
+        const useDomain = document.getElementById('opt-domain').checked;
+        const resultEl = document.getElementById('result');
+        const stats = document.getElementById('stats');
+        const parse = document.getElementById('parse');
+
+        let url = raw;
+        // если нет схемы — добавить, чтобы URL распарсил путь
+        if (url && !/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(url)) {
+            url = 'http://' + url;
+        }
+
+        if (!raw) {
+            resultEl.textContent = '—';
+            resultEl.classList.add('empty');
+            stats.textContent = '';
+            parse.textContent = '';
+            return;
+        }
+
+        let u;
+        try {
+            u = new URL(url);
+        } catch (e) {
+            resultEl.textContent = '—';
+            resultEl.classList.add('empty');
+            stats.textContent = '';
+            parse.textContent = 'не удалось распарсить как URL';
+            return;
+        }
+
+        parse.textContent = 'домен: ' + u.hostname + ' · путь: ' + (u.pathname || '(нет)');
+
+        const parts = [];
+        if (useDomain) {
+            const d = slugifyDomain(u.hostname);
+            if (d) parts.push(d);
+        }
+        const p = u.pathname
+            .split('/')
+            .map(seg => slugifyPath(decodeURIComponentSafe(seg)))
+            .filter(Boolean);
+        parts.push(...p);
+
+        const result = parts.join('-');
+        if (result) {
+            resultEl.textContent = result;
+            resultEl.classList.remove('empty');
+            stats.textContent = result.length + ' символов';
+        } else {
+            resultEl.textContent = '—';
+            resultEl.classList.add('empty');
+            stats.textContent = 'пусто (только знаки/цифры отключены?)';
+        }
+    }
+
+    function decodeURIComponentSafe(s) {
+        try { return decodeURIComponent(s); } catch (e) { return s; }
+    }
+
+    document.getElementById('input').addEventListener('input', update);
+    ['opt-domain','opt-digits','opt-translit'].forEach(id =>
+        document.getElementById(id).addEventListener('change', update)
+    );
+    document.getElementById('btn-copy').addEventListener('click', function () {
+        const result = document.getElementById('result').textContent;
+        if (!result || result === '—') return;
+        navigator.clipboard.writeText(result).then(() => {
+            this.textContent = '✓ Скопировано';
+            this.classList.add('copy-flash');
+            setTimeout(() => {
+                this.textContent = 'Копировать';
+                this.classList.remove('copy-flash');
+            }, 1500);
+        });
+    });
+    document.getElementById('btn-clear').addEventListener('click', () => {
+        document.getElementById('input').value = '';
+        update();
+    });
+    update();
+    </script>
+</body>
+</html>
