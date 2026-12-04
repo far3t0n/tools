@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text to CSV — текст → CSV</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:900px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:130px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.55; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:420px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.7; margin:0; white-space:pre; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+a.hub { color:var(--mut); font-size:12px; display:inline-block; margin-top:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Text to CSV</h1>
+  <p class="sub">Каждая строка → одна строка CSV. Разделитель внутри строки (запятая/табуляция/два пробела/regex). Кавычки и разделители в значениях экранируются по RFC 4180.</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="apple,red,300
+banana,yellow,200
+cherry;dark red;800" spellcheck="false"></textarea>
+    <div class="row">
+      <label>Разделитель в строке:
+        <select id="delim">
+          <option value="comma" selected>запятая (,)</option>
+          <option value="tab">табуляция</option>
+          <option value="pipe">пайп (|)</option>
+          <option value="2sp">два пробела</option>
+          <option value="regex">regex…</option>
+          <option value="none">нет (весь текст = 1 поле)</option>
+        </select>
+      </label>
+      <input type="text" id="re" placeholder="regex (е.g. \s+)" style="display:none; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:7px 10px; font-size:13px; font-family:ui-monospace,monospace; width:180px;">
+      <label><input type="checkbox" id="header"> Первая строка — заголовок (не меняется)</label>
+      <label><input type="checkbox" id="skipempty"> Пропускать пустые строки</label>
+      <label><input type="checkbox" id="trim" checked> Trim полей</label>
+    </div>
+    <div class="row">
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="dl" disabled>Скачать .csv</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin:0">
+      <h3 style="margin:0; font-size:14px; color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <pre id="out">—</pre>
+    <div class="stats" id="stats"></div>
+  </div>
+  <a class="hub" href="../">← Все тулзы</a>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), out = $('out'), status = $('status'), stats = $('stats');
+const delim = $('delim'), re = $('re'), headerChk = $('header'), skipChk = $('skipempty'), trimChk = $('trim');
+const copyBtn = $('copy'), dlBtn = $('dl');
+let lastCsv = '';
+
+delim.addEventListener('change', () => {
+  re.style.display = delim.value === 'regex' ? '' : 'none';
+  if (delim.value === 'regex') re.focus();
+  run();
+});
+[inp, re, headerChk, skipChk, trimChk].forEach(el => el.addEventListener('input', run));
+
+function csvField(s) {
+  if (/[",\n\r]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
+  return s;
+}
+
+function run() {
+  const text = inp.value;
+  if (!text.trim()) {
+    out.textContent = '—';
+    status.textContent = ''; status.className = 'status';
+    stats.textContent = '';
+    copyBtn.disabled = dlBtn.disabled = true;
+    lastCsv = '';
+    return;
+  }
+  try {
+    let splitFn;
+    if (delim.value === 'none') splitFn = line => [line];
+    else if (delim.value === 'comma') splitFn = line => line.split(',');
+    else if (delim.value === 'tab') splitFn = line => line.split('\t');
+    else if (delim.value === 'pipe') splitFn = line => line.split('|');
+    else if (delim.value === '2sp') splitFn = line => line.split(/\s{2,}/);
+    else {
+      const pat = re.value.trim();
+      if (!pat) throw new Error('Укажи regex');
+      splitFn = line => line.split(new RegExp(pat));
+    }
+    const lines = text.split(/\r\n|\n|\r/);
+    const rows = [];
+    let skipped = 0;
+    for (let i = 0; i < lines.length; i++) {
+      let line = lines[i];
+      if (skipChk.checked) {
+        const isHeader = headerChk.checked && i === 0;
+        if (!line.trim() && !isHeader) { skipped++; continue; }
+      }
+      let parts = splitFn(line);
+      if (trimChk.checked) parts = parts.map(p => p.trim());
+      // drop trailing empty fields from trailing delimiter
+      while (parts.length && parts[parts.length - 1] === '') parts.pop();
+      rows.push(parts.map(csvField).join(','));
+    }
+    if (!rows.length) {
+      out.textContent = '—';
+      status.textContent = ''; status.className = 'status';
+      stats.textContent = '';
+      copyBtn.disabled = dlBtn.disabled = true;
+      lastCsv = '';
+      return;
+    }
+    lastCsv = rows.join('\n');
+    out.textContent = lastCsv;
+    const fields = rows.map(r => r.match(/(?<!")"(?:""?)*"|[^,]*?(?:,|$)/g).length).reduce((a,b)=>a+b,0);
+    status.textContent = 'OK'; status.className = 'status ok';
+    stats.textContent = `Строк: ${rows.length} · Пустых пропущено: ${skipped}`;
+    copyBtn.disabled = dlBtn.disabled = false;
+  } catch (e) {
+    out.textContent = 'Ошибка: ' + e.message;
+    status.textContent = ''; status.className = 'status bad';
+    stats.textContent = '';
+    copyBtn.disabled = dlBtn.disabled = true;
+    lastCsv = '';
+  }
+}
+
+copyBtn.addEventListener('click', () => {
+  navigator.clipboard.writeText(lastCsv).then(() => {
+    status.textContent = 'Скопировано ✓'; status.className = 'status ok';
+  });
+});
+dlBtn.addEventListener('click', () => {
+  const blob = new Blob(['\ufeff' + lastCsv], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'data.csv';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+$('clear').addEventListener('click', () => {
+  inp.value = ''; re.value = '';
+  run();
+  inp.focus();
+});
+</script>
+</body>
+</html>
