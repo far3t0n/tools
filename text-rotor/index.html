@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Rotor — Caesar / rot13 / atbash</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:900px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:120px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.55; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+input[type=number] { background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:7px 10px; font-size:13px; width:70px; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:420px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.7; margin:0; white-space:pre-wrap; word-break:break-word; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+a.hub { color:var(--mut); font-size:12px; display:inline-block; margin-top:14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Text Rotor</h1>
+  <p class="sub">Шифр/ротор: Caesar (сдвиг), rot13, atbash, + реверс. Только латиница A-Z / a-z, остальное — без изменений. Расшифровка = та же операция ещё раз.</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="The quick brown fox jumps over the lazy dog." spellcheck="false"></textarea>
+    <div class="row">
+      <label>Режим:
+        <select id="mode">
+          <option value="caesar" selected>Caesar (сдвиг)</option>
+          <option value="rot13">ROT13</option>
+          <option value="atbash">Atbash</option>
+          <option value="reverse">Реверс (все символы)</option>
+        </select>
+      </label>
+      <label id="shiftlabel">Сдвиг:
+        <input type="number" id="shift" value="3" min="-25" max="25" step="1">
+      </label>
+    </div>
+    <div class="row">
+      <button id="swap">⇅ Перевернуть направление</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin:0">
+      <h3 style="margin:0; font-size:14px; color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <pre id="out">—</pre>
+    <div class="stats" id="stats"></div>
+  </div>
+  <a class="hub" href="../">← Все тулзы</a>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), out = $('out'), status = $('status'), stats = $('stats');
+const mode = $('mode'), shift = $('shift'), shiftlabel = $('shiftlabel');
+const copyBtn = $('copy');
+let reverseDir = false;
+let lastOut = '';
+
+mode.addEventListener('change', () => {
+  shiftlabel.style.display = mode.value === 'caesar' ? '' : 'none';
+  run();
+});
+shift.addEventListener('input', run);
+inp.addEventListener('input', run);
+
+function caesarChar(c, s) {
+  const base = c >= 'A' && c <= 'Z' ? 65 : 97;
+  if (c < 'A' || c > 'z' || (c > 'Z' && c < 'a')) return c;
+  return String.fromCharCode(base + ((c.charCodeAt(0) - base + s) % 26 + 26) % 26);
+}
+
+function atbashChar(c) {
+  const base = c >= 'A' && c <= 'Z' ? 65 : 97;
+  if (c < 'A' || c > 'z' || (c > 'Z' && c < 'a')) return c;
+  return String.fromCharCode(base + (25 - (c.charCodeAt(0) - base)));
+}
+
+function transform(text) {
+  let s;
+  switch (mode.value) {
+    case 'caesar': s = parseInt(shift.value, 10) || 0; break;
+    case 'rot13': s = 13; break;
+    case 'atbash': break;
+    case 'reverse': break;
+  }
+  if (mode.value === 'reverse') {
+    let arr = Array.from(text);
+    if (!reverseDir) arr.reverse();
+    return arr.join('');
+  }
+  if (mode.value === 'atbash') {
+    let out2 = text.split('').map(atbashChar);
+    return out2.join('');
+  }
+  let eff = s;
+  if (reverseDir) eff = mode.value === 'rot13' ? 13 : (26 - (s % 26)) % 26;
+  return text.split('').map(c => caesarChar(c, eff)).join('');
+}
+
+function run() {
+  const text = inp.value;
+  if (!text) {
+    out.textContent = '—';
+    status.textContent = ''; status.className = 'status';
+    stats.textContent = '';
+    copyBtn.disabled = true;
+    lastOut = '';
+    return;
+  }
+  lastOut = transform(text);
+  out.textContent = lastOut;
+  const shifted = text.split('').filter(c => /[a-zA-Z]/.test(c)).length;
+  const modeName = { caesar:'Caesar (' + (reverseDir ? 26 - ((parseInt(shift.value,10)||0) % 26) % 26 : (parseInt(shift.value,10)||0)) + ')', rot13:'ROT13', atbash:'Atbash', reverse:'Реверс' }[mode.value];
+  status.textContent = 'OK'; status.className = 'status ok';
+  stats.textContent = `Режим: ${modeName} · Латинских букв: ${shifted} · Символов: ${text.length}`;
+  copyBtn.disabled = false;
+}
+
+$('swap').addEventListener('click', () => {
+  reverseDir = !reverseDir;
+  run();
+});
+
+copyBtn.addEventListener('click', () => {
+  navigator.clipboard.writeText(lastOut).then(() => {
+    status.textContent = 'Скопировано ✓'; status.className = 'status ok';
+  });
+});
+
+$('clear').addEventListener('click', () => {
+  inp.value = '';
+  run();
+  inp.focus();
+});
+
+run();
+</script>
+</body>
+</html>
