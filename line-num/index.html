@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Line Num — нумерация строк текста</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:860px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select, input[type=number] { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+textarea { width:100%; min-height:220px; background:#12141a; color:var(--fg); border:1px solid #262a33; border-radius:8px; padding:12px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.6; resize:vertical; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:340px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+@media (max-width:720px) { .grid2 { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Line Num</h1>
+  <p class="sub">Нумерация строк текста. Локально, без сети.</p>
+
+  <div class="card">
+    <div class="row" style="margin-top:0">
+      <label>Старт с
+        <input type="number" id="start" value="1" min="0" style="width:64px">
+      </label>
+      <label>Ширина номера
+        <input type="number" id="width" value="3" min="1" max="12" style="width:64px">
+      </label>
+      <label>Склейка
+        <select id="glue">
+          <option value="2sp">2 пробела</option>
+          <option value="tab">табуляция</option>
+          <option value="colon">двоеточие + пробел</option>
+          <option value="pipe">«| »</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="blank" checked> Пустые строки — нумеровать</label>
+      <label><input type="checkbox" id="skipEmpty" > Пропускать пустые строки</label>
+    </div>
+    <div class="row">
+      <button id="num">Нумеровать</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="dl" disabled>Скачать</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3 style="margin:0 0 10px; font-size:14px; color:var(--mut)">Вход</h3>
+      <textarea id="inp" placeholder="Вставьте текст…"></textarea>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin:0 0 10px">
+        <h3 style="margin:0; font-size:14px; color:var(--mut)">Результат</h3>
+        <div class="status" id="status"></div>
+      </div>
+      <pre id="out">—</pre>
+      <div class="stats" id="stats"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), out = $('out'), status = $('status'), stats = $('stats');
+let result = '';
+
+function glueFor(sel) {
+  return { '2sp': '  ', 'tab': '\t', 'colon': ': ', 'pipe': '| ' }[sel];
+}
+
+function run() {
+  const src = inp.value;
+  if (!src.trim()) { status.textContent = 'Вставьте текст'; status.className = 'status bad'; out.textContent = '—'; stats.textContent = ''; result = ''; $('copy').disabled = $('dl').disabled = true; return; }
+  try {
+    const start = Math.max(0, parseInt($('start').value, 10) || 0);
+    const width = Math.min(12, Math.max(1, parseInt($('width').value, 10) || 3));
+    const g = glueFor($('glue').value);
+    const skipEmpty = $('skipEmpty').checked;
+    const lines = src.replace(/\r\n?/g, '\n').split('\n');
+    // trailing newline -> no ghost empty line
+    if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
+    let n = start, count = 0;
+    const outLines = lines.map(ln => {
+      if (skipEmpty && ln.trim() === '') return null;
+      count++;
+      const num = String(n).padStart(width, '0');
+      n++;
+      return num + g + ln;
+    });
+    result = outLines.filter(x => x !== null).join('\n');
+    out.textContent = result;
+    status.className = 'status ok';
+    status.textContent = 'Готово';
+    stats.textContent = lines.length + ' строк вх.' + (count < lines.length ? ', пронумеровано ' + count + '' : '') + ', старт ' + start + ', ширина ' + width;
+    $('copy').disabled = $('dl').disabled = false;
+  } catch (e) {
+    status.textContent = 'Ошибка: ' + e.message;
+    status.className = 'status bad';
+  }
+}
+
+$('num').onclick = run;
+$('clear').onclick = () => { inp.value = ''; out.textContent = '—'; status.textContent = ''; stats.textContent = ''; result = ''; $('copy').disabled = $('dl').disabled = true; };
+$('copy').onclick = async () => { try { await navigator.clipboard.writeText(result); status.textContent = 'Скопировано'; status.className = 'status ok'; } catch (e) { status.textContent = 'Не удалось скопировать'; status.className = 'status bad'; } };
+$('dl').onclick = () => {
+  const blob = new Blob([result], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'numbered.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+// live preview on input
+inp.addEventListener('input', () => { if (result) run(); });
+</script>
+</body>
+</html>
