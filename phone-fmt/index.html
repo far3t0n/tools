@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Phone Fmt — форматирование телефона</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --warn:#ffb454; --err:#ff5c77; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:22px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:18px; margin-bottom:14px; }
+label { display:block; font-size:13px; color:var(--mut); margin-bottom:6px; }
+textarea { width:100%; padding:10px 12px; background:#11141a; border:1px solid #262a33; border-radius:8px; color:var(--fg); font-size:13px; font-family:monospace; resize:vertical; min-height:120px; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+select { width:100%; padding:10px 12px; background:#11141a; border:1px solid #262a33; border-radius:8px; color:var(--fg); font-size:15px; font-family:inherit; }
+select:focus { outline:none; border-color:var(--acc); }
+.result { margin-top:16px; padding:14px; background:#11141a; border-radius:8px; font-size:15px; line-height:1.8; min-height:40px; white-space:pre-wrap; font-family:monospace; max-height:340px; overflow:auto; }
+.status { font-size:12px; color:var(--mut); margin-top:8px; }
+.status.ok { color:var(--ok); }
+.status.err { color:var(--err); }
+.btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+button { padding:8px 14px; background:var(--acc); border:none; border-radius:8px; color:#fff; font-size:13px; cursor:pointer; font-family:inherit; }
+button:hover { opacity:.85; }
+button.sec { background:#262a33; color:var(--fg); }
+button.dl { background:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Phone Fmt</h1>
+  <p class="sub">Форматирование телефонов: +7 (999) 123-45-67, E.164, strip</p>
+  <div class="card">
+    <label>Телефоны (каждый с новой строки)</label>
+    <textarea id="phones" placeholder="+79991234567&#10;89991234567&#10;+14155552671&#10;442079460958"></textarea>
+    <div class="row">
+      <div>
+        <label>Страна (для префикса)</label>
+        <select id="cc">
+          <option value="7">+7 (RU/KZ)</option>
+          <option value="1">+1 (US/CA)</option>
+          <option value="44">+44 (UK)</option>
+          <option value="49">+49 (DE)</option>
+          <option value="48">+48 (PL)</option>
+          <option value="380">+380 (UA)</option>
+          <option value="996">+996 (KG)</option>
+          <option value="">Авто (по цифрам)</option>
+        </select>
+      </div>
+      <div>
+        <label>Формат вывода</label>
+        <select id="fmt">
+          <option value="pretty">Pretty: +7 (999) 123-45-67</option>
+          <option value="e164">E.164: +79991234567</option>
+          <option value="strip">Только цифры: 79991234567</option>
+        </select>
+      </div>
+    </div>
+    <div class="result" id="result">Вставьте номера</div>
+    <div class="btns">
+      <button onclick="fmtAll()">Форматировать</button>
+      <button class="dl" onclick="download()">⬇ Скачать</button>
+      <button class="sec" onclick="copyOut()">Копировать</button>
+      <button class="sec" onclick="clearAll()">Clear</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+<script>
+let outText='';
+function detectCC(digits){
+  if(digits.startsWith('7')||digits.startsWith('8')) return '7';
+  if(digits.startsWith('1')) return '1';
+  if(digits.startsWith('44')) return '44';
+  if(digits.startsWith('49')) return '49';
+  if(digits.startsWith('48')) return '48';
+  if(digits.startsWith('380')) return '380';
+  if(digits.startsWith('996')) return '996';
+  return '';
+}
+function fmtOne(raw, ccSel, fmtMode){
+  const digits=raw.replace(/\D/g,'');
+  if(!digits) return null;
+  let cc=ccSel||detectCC(digits);
+  if(!cc) return {v:raw, ok:false, msg:'не распознана страна'};
+  let body=digits;
+  if(cc==='7' && body.startsWith('8')) body='7'+body.slice(1);
+  if(!body.startsWith(cc)) body=cc+body;
+  if(fmtMode==='strip') return {v:body, ok:true};
+  if(fmtMode==='e164') return {v:'+'+body, ok:true};
+  // pretty
+  if(cc==='7'){
+    if(body.length===11 && body[1]==='9') return {v:'+'+cc+' ('+body.slice(1,4)+') '+body.slice(4,7)+'-'+body.slice(7,9)+'-'+body.slice(9), ok:true};
+    if(body.length===10) return {v:'8 ('+body.slice(1,4)+') '+body.slice(4,7)+'-'+body.slice(7,9)+'-'+body.slice(9), ok:true};
+    return {v:'+'+body, ok:true, msg:'нестандартная длина'};
+  }
+  return {v:'+'+body, ok:true};
+}
+function fmtAll(){
+  const t=document.getElementById('phones').value;
+  const lines=t.split(/\r?\n/).filter(l=>l.trim()!=='');
+  const ccSel=document.getElementById('cc').value;
+  const fmtMode=document.getElementById('fmt').value;
+  const status=document.getElementById('status');
+  const res=document.getElementById('result');
+  if(!lines.length){ outText=''; res.textContent=''; status.textContent='Пусто'; status.className='status err'; return; }
+  const out=[]; let okN=0, badN=0;
+  for(const l of lines){
+    const r=fmtOne(l.trim(), ccSel, fmtMode);
+    if(!r){ continue; }
+    if(r.ok){ out.push(r.v); okN++; }
+    else { out.push(l.trim()+'  ← '+r.msg); badN++; }
+  }
+  outText=out.join('\n');
+  res.textContent=outText;
+  status.textContent='OK: '+okN+(badN?' · ошибок: '+badN:'');
+  status.className=badN?'status err':'status ok';
+}
+function download(){
+  if(!outText){ document.getElementById('status').textContent='Сначала отформатируйте'; document.getElementById('status').className='status err'; return; }
+  const b=new Blob([outText],{type:'text/plain'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='phones.txt'; a.click(); URL.revokeObjectURL(a.href);
+}
+function copyOut(){
+  if(!outText){ document.getElementById('status').textContent='Нечего копировать'; document.getElementById('status').className='status err'; return; }
+  navigator.clipboard.writeText(outText).then(()=>{ const s=document.getElementById('status'); s.textContent='Скопировано'; s.className='status ok'; });
+}
+function clearAll(){
+  document.getElementById('phones').value=''; outText='';
+  document.getElementById('result').textContent='Вставьте номера';
+  document.getElementById('status').textContent='';
+}
+</script>
+</body>
+</html>
