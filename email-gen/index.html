@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Email Generator — Tools</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,sans-serif;background:#0f1117;color:#e4e4e7;min-height:100vh;padding:24px 16px}
+.container{max-width:860px;margin:0 auto}
+h1{font-size:1.4rem;margin-bottom:4px;color:#a78bfa}
+.sub{color:#71717a;font-size:.85rem;margin-bottom:20px}
+.card{background:#1a1d27;border:1px solid #2a2d3a;border-radius:10px;padding:16px;margin-bottom:14px}
+label{display:block;font-size:.8rem;color:#9ca3af;margin-bottom:6px;font-weight:600}
+textarea,input[type=text]{width:100%;background:#0f1117;border:1px solid #2a2d3a;border-radius:6px;color:#e4e4e7;padding:10px 12px;font-size:.9rem;font-family:inherit;resize:vertical}
+textarea{min-height:110px}
+textarea:focus,input:focus{outline:none;border-color:#a78bfa}
+.row{display:flex;gap:12px;flex-wrap:wrap}
+.row .card{flex:1;min-width:200px}
+.opts{display:flex;gap:18px;flex-wrap:wrap;margin-top:12px}
+.opts label{display:flex;align-items:center;gap:6px;font-size:.85rem;color:#9ca3af;cursor:pointer;margin:0}
+.opts input[type=checkbox]{accent-color:#a78bfa;width:16px;height:16px}
+.btn{background:#a78bfa;color:#0f1117;border:none;border-radius:6px;padding:10px 22px;font-size:.95rem;font-weight:700;cursor:pointer;transition:background .15s}
+.btn:hover{background:#c4b5fd}
+.btn.secondary{background:#2a2d3a;color:#e4e4e7}
+.btn.secondary:hover{background:#3a3d4a}
+.actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap}
+.result{background:#0f1117;border:1px solid #2a2d3a;border-radius:8px;padding:14px;margin-top:14px;min-height:80px;font-size:.9rem;line-height:1.6;white-space:pre-wrap;word-break:break-all}
+.count{font-size:.8rem;color:#71717a;margin-top:8px}
+.count b{color:#a78bfa}
+.copy-hint{font-size:.75rem;color:#71717a;margin-top:4px}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>✉️ Email Generator</h1>
+<p class="sub">Генератор email-адресов: из списка логин/домена, случайные, с числами. Локально, без сети.</p>
+
+<div class="row">
+<div class="card">
+<label>Логины (по одному в строке) — пусто = случайные</label>
+<textarea id="logins" placeholder="ivan.petrov
+anna.s
+admin"></textarea>
+</div>
+<div class="card">
+<label>Домены (по одному в строке) — пусто = gmail.com</label>
+<textarea id="domains" placeholder="gmail.com
+mydomain.ru"></textarea>
+</div>
+</div>
+
+<div class="row">
+<div class="card">
+<label>Количество</label>
+<input type="text" id="count" value="10" inputmode="numeric">
+</div>
+<div class="card">
+<label>Приставка к случайным</label>
+<input type="text" id="prefix" value="user" placeholder="user">
+</div>
+</div>
+
+<div class="opts">
+<label><input type="checkbox" id="optNum" checked> Добавлять число (1–9999)</label>
+<label><input type="checkbox" id="optDots"> Точки в случайных (u.s.e.r)</label>
+<label><input type="checkbox" id="optUpper"> Часть верхним регистром</label>
+</div>
+
+<div class="actions">
+<button class="btn" id="btnGen">Сгенерировать</button>
+<button class="btn secondary" id="btnCopy">Копировать</button>
+<button class="btn secondary" id="btnDl">Скачать .txt</button>
+<button class="btn secondary" id="btnClear">Сброс</button>
+</div>
+
+<div class="count" id="countEl"></div>
+<div class="result" id="result">Результат появится здесь...</div>
+<p class="copy-hint">Каждый email на своей строке. Дубликаты убираются автоматически.</p>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const LETTERS = 'abcdefghijkmnpqrstuvwxyz';
+let current = [];
+
+function lines(el){
+  return el.value.split('\n').map(s=>s.trim()).filter(Boolean);
+}
+
+function randInt(n){ return Math.floor(Math.random()*n); }
+
+function randLocal(prefix, withNum, dots){
+  let s = prefix.toLowerCase().replace(/[^a-z0-9]/g,'') || 'user';
+  const len = 3 + randInt(5);
+  for(let i=0;i<len;i++) s += LETTERS[randInt(LETTERS.length)];
+  if(dots && s.length>3) s = s.replace(/([a-z]{2,3})(?=[a-z])/g,(m,i)=> i>0 ? '.'+m : m);
+  if(withNum) s += (1+randInt(9998));
+  return s.toLowerCase();
+}
+
+function gen(){
+  const logins = lines($('logins'));
+  const domains = lines($('domains')).length ? lines($('domains')) : ['gmail.com'];
+  let n = parseInt($('count').value,10);
+  if(!n || n<1) n = 1;
+  if(n>500) n = 500;
+  const prefix = $('prefix').value.trim() || 'user';
+  const withNum = $('optNum').checked;
+  const dots = $('optDots').checked;
+  const upper = $('optUpper').checked;
+  const out = [];
+  const seen = new Set();
+  for(let i=0;i<n;i++){
+    let local, dom;
+    if(logins.length){
+      local = logins[i % logins.length].toLowerCase();
+      dom = domains[randInt(domains.length)];
+    } else {
+      local = randLocal(prefix, withNum, dots);
+      dom = domains[randInt(domains.length)];
+    }
+    if(upper && local.length>4){
+      const p = 1+randInt(local.length-1);
+      local = local.slice(0,p) + local.slice(p).toUpperCase();
+    }
+    const e = local + '@' + dom;
+    if(!seen.has(e.toLowerCase())){ seen.add(e.toLowerCase()); out.push(e); }
+  }
+  current = out;
+  $('result').textContent = out.join('\n');
+  $('countEl').innerHTML = 'Сгенерировано: <b>'+out.length+'</b> (запрошено '+n+'); доменов: '+domains.length+', логин-список: '+(logins.length?'да':'нет');
+}
+
+function copy(){
+  const txt = current.join('\n');
+  if(!txt) return;
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(()=>hint('Скопировано ✓')).catch(()=>fallbackCopy(txt));
+  } else fallbackCopy(txt);
+}
+function fallbackCopy(txt){
+  const ta = document.createElement('textarea');
+  ta.value = txt; ta.style.position='fixed'; ta.style.opacity='0';
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand('copy'); hint('Скопировано ✓'); }
+  catch(e){ hint('Не удалось скопировать'); }
+  document.body.removeChild(ta);
+}
+function hint(msg){
+  $('countEl').textContent = msg;
+  setTimeout(()=>{ if(current.length) $('countEl').innerHTML = 'Сгенерировано: <b>'+current.length+'</b>'; }, 1500);
+}
+function dl(){
+  if(!current.length) return;
+  const blob = new Blob([current.join('\n')], {type:'text/plain;charset=utf-8'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'emails.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+$('btnGen').onclick = gen;
+$('btnCopy').onclick = copy;
+$('btnDl').onclick = dl;
+$('btnClear').onclick = () => {
+  $('logins').value=''; $('domains').value=''; $('count').value='10'; $('prefix').value='user';
+  current=[]; $('result').textContent='Результат появится здесь...'; $('countEl').textContent='';
+};
+</script>
+</body>
+</html>
