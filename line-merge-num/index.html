@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Line Merge + Num</title>
+<style>
+:root{--bg:#0f1115;--panel:#181c24;--text:#e6e9ef;--muted:#8b93a3;--accent:#4f8cff;--ok:#3fb96f;--err:#e05d5d;--border:#2a3040}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--text);padding:24px 16px}
+.wrap{max-width:820px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:14px}
+textarea{width:100%;min-height:140px;background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:10px 12px;font:13px/1.5 monospace;resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin-top:12px}
+label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);cursor:pointer}
+select{background:#10141b;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:14px}
+.output{font:14px/1.7 monospace;background:#10141b;border:1px solid var(--border);border-radius:8px;padding:12px;min-height:60px;max-height:340px;overflow:auto;white-space:pre-wrap}
+.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+button{background:var(--accent);border:none;color:#fff;padding:8px 16px;border-radius:8px;font-size:14px;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+button.sec{background:#2a3040}
+.msg{font-size:13px;align-self:center}
+.msg.ok{color:var(--ok)}
+.msg.err{color:var(--err)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Line Merge + Num</h1>
+<p class="sub">Объединяет строки по 1–N в одну. Первая строка — без префикса, следующие — с префиксом (номер, дефис, кавычка). Полезна для списков в переписке, SQL, конфигов.</p>
+<div class="panel">
+<textarea id="src" placeholder="яблоко&#10;банан&#10;груша&#10;апельсин"></textarea>
+<div class="row">
+<label>строк в одной
+<select id="count">
+<option value="1">1 (не менять)</option>
+<option value="2">2</option>
+<option value="3">3</option>
+<option value="4">4</option>
+<option value="5">5</option>
+<option value="10">10</option>
+<option value="100">100</option>
+</select></label>
+<label>префикс
+<select id="prefix">
+<option value="">(нет)</option>
+<option value="num">номер (1, 2, 3…)</option>
+<option value="dash">дефис (- )</option>
+<option value="dot">точка (1. )</option>
+<option value="quote">кавычка (“ ”)</option>
+</select></label>
+<label>пустые строки
+<select id="empty">
+<option value="skip">пропускать</option>
+<option value="keep">оставлять</option>
+</select></label>
+</div>
+<div class="output" id="out"></div>
+<div class="btns">
+<button id="copy">Копировать</button>
+<button class="sec" id="dl">Скачать (.txt)</button>
+<span class="msg" id="msg"></span>
+</div>
+</div>
+</div>
+<script src="../tools-nav.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const src = $('src'), count = $('count'), prefix = $('prefix'), emptySel = $('empty');
+const out = $('out'), copyBtn = $('copy'), dlBtn = $('dl'), msg = $('msg');
+
+function setMsg(t, ok) { msg.textContent = t; msg.className = 'msg ' + (ok ? 'ok' : 'err'); }
+
+function render() {
+  const text = src.value;
+  if (!text.trim()) { out.textContent = ''; return; }
+  const n = Math.max(1, parseInt(count.value, 10));
+  const p = prefix.value;
+  const keepEmpty = emptySel.value === 'keep';
+
+  let lines = text.split('\n');
+  if (!keepEmpty) lines = lines.filter(l => l.length > 0);
+
+  // Разбить на группы по n
+  const groups = [];
+  for (let i = 0; i < lines.length; i += n) groups.push(lines.slice(i, i + n));
+
+  const result = groups.map((g, gi) => {
+    if (g.length === 1) return g[0];
+    const parts = g.map((l, li) => {
+      if (li === 0) return l;
+      let pre = '';
+      if (p === 'num') pre = (gi * n + li + 1) + ' ';
+      else if (p === 'dash') pre = '- ';
+      else if (p === 'dot') pre = (gi * n + li + 1) + '. ';
+      else if (p === 'quote') pre = '“';
+      return pre + l + (p === 'quote' ? '”' : '');
+    });
+    return parts.join(' ');
+  });
+  out.textContent = result.join('\n');
+}
+
+src.oninput = render;
+count.onchange = render;
+prefix.onchange = render;
+emptySel.onchange = render;
+
+copyBtn.onclick = () => {
+  if (!out.textContent) { setMsg('Пусто', 0); return; }
+  navigator.clipboard.writeText(out.textContent).then(() => setMsg('Скопировано', 1));
+};
+
+dlBtn.onclick = () => {
+  if (!out.textContent) { setMsg('Пусто', 0); return; }
+  const blob = new Blob([out.textContent], {type: 'text/plain'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'merged.txt';
+  a.click();
+  setMsg('Скачано', 1);
+};
+</script>
+</body>
+</html>
