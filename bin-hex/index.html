@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bin Hex — batch конвертер bin/dec/oct/hex</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:900px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea { width:100%; min-height:110px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.55; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+select { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:420px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.7; margin:0; white-space:pre-wrap; word-break:break-all; }
+pre .err { color:var(--bad); }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Bin Hex</h1>
+  <p class="sub">Batch-конвертер: одна строка = одно число. Поддерживаются префиксы 0b, 0x, 0o (или без них — укажи систему слева).</p>
+
+  <div class="card">
+    <textarea id="inp" placeholder="255
+0xff
+0b1010
+11111111
+177" spellcheck="false"></textarea>
+    <div class="row">
+      <label>Если нет префикса — считать как
+        <select id="fallback">
+          <option value="auto" selected>auto (по символам)</option>
+          <option value="16">hex (16)</option>
+          <option value="10">dec (10)</option>
+          <option value="8">oct (8)</option>
+          <option value="2">bin (2)</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="prefix" checked> Префиксы в выводе (0b/0x/0o)</label>
+    </div>
+    <div class="row">
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="dl" disabled>Скачать .txt</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin:0">
+      <h3 style="margin:0; font-size:14px; color:var(--mut)">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <pre id="out">—</pre>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), out = $('out'), status = $('status'), stats = $('stats');
+const fallbackSel = $('fallback'), prefixChk = $('prefix');
+let resultLines = [];
+
+function detectBase(s) {
+  if (s.startsWith('0x') || s.startsWith('0X')) return 16;
+  if (s.startsWith('0b') || s.startsWith('0B')) return 2;
+  if (s.startsWith('0o') || s.startsWith('0O')) return 8;
+  const fb = parseInt(fallbackSel.value, 10);
+  if (fb !== 10 || fallbackSel.value === 'auto') {
+    if (fallbackSel.value === 'auto') {
+      if (/^[01]+$/.test(s)) return 2;
+      if (/^[0-9a-fA-F]+$/.test(s) && /[a-fA-F]/.test(s)) return 16;
+      return 10;
+    }
+    return fb;
+  }
+  return fb;
+}
+
+function parseToBigInt(s, base) {
+  let str = s.trim().replace(/_/g, '');
+  if (str.startsWith('0x') || str.startsWith('0X')) { str = str.slice(2); base = 16; }
+  else if (str.startsWith('0b') || str.startsWith('0B')) { str = str.slice(2); base = 2; }
+  else if (str.startsWith('0o') || str.startsWith('0O')) { str = str.slice(2); base = 8; }
+  const re = { 2:/^[01]+$/, 8:/^[0-7]+$/, 10:/^[0-9]+$/, 16:/^[0-9a-fA-F]+$/ }[base];
+  if (!re.test(str)) return null;
+  let n = 0n;
+  for (const ch of str) n = n * BigInt(base) + BigInt(parseInt(ch, 16));
+  return n;
+}
+
+function toBase(n, base) {
+  if (n === 0n) return '0';
+  let s = '', x = n;
+  const digits = '0123456789abcdef';
+  while (x > 0n) { s = digits[Number(x % BigInt(base))] + s; x = x / BigInt(base); }
+  return s;
+}
+
+const PREFIXES = { 2:'0b', 8:'0o', 10:'', 16:'0x' };
+
+function render() {
+  const raw = inp.value;
+  if (raw.trim() === '') {
+    out.textContent = '—';
+    stats.textContent = '';
+    status.textContent = '';
+    status.className = 'status';
+    resultLines = [];
+    $('copy').disabled = true;
+    $('dl').disabled = true;
+    return;
+  }
+  const lines = raw.split('\n');
+  const usePrefix = prefixChk.checked;
+  const results = [];
+  let okCount = 0, errCount = 0;
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (trimmed === '') { results.push(''); continue; }
+    const base = detectBase(trimmed);
+    const n = parseToBigInt(trimmed, base);
+    if (n === null) {
+      results.push(`<span class="err">✗ ${escaped(trimmed)} — некорректное число (base ${base})</span>`);
+      errCount++;
+    } else {
+      const p = usePrefix ? PREFIXES : Object.fromEntries([2,8,10,16].map(b=>[b,'']));
+      const bin = p[2] + toBase(n, 2);
+      const oct = p[8] + toBase(n, 8);
+      const dec = p[10] + toBase(n, 10);
+      const hex = p[16] + toBase(n, 16);
+      results.push(`${escaped(trimmed).padEnd(14)} → bin: ${bin}  oct: ${oct}  dec: ${dec}  hex: ${hex}`);
+      okCount++;
+    }
+  }
+  resultLines = results.map(r => r.replace(/<[^>]*>/g, ''));
+  out.innerHTML = results.join('\n');
+  stats.textContent = `строк: ${lines.length}, ok: ${okCount}, err: ${errCount}`;
+  if (errCount === 0 && okCount > 0) { status.textContent = ''; status.className = 'status ok'; }
+  else if (errCount > 0) { status.textContent = errCount + ' ошибок'; status.className = 'status bad'; }
+  else { status.textContent = ''; status.className = 'status'; }
+  $('copy').disabled = okCount === 0;
+  $('dl').disabled = okCount === 0;
+}
+
+function escaped(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+inp.addEventListener('input', render);
+fallbackSel.addEventListener('change', render);
+prefixChk.addEventListener('change', render);
+
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText(resultLines.join('\n')); status.textContent = 'скопировано'; status.className = 'status ok'; }
+  catch { status.textContent = 'не удалось скопировать'; status.className = 'status bad'; }
+};
+
+$('dl').onclick = () => {
+  const blob = new Blob([resultLines.join('\n')], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'bin-hex.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+$('clear').onclick = () => { inp.value = ''; render(); inp.focus(); };
+
+render();
+</script>
+</body>
+</html>
