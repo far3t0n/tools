@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Line Merge — склеить переносы строк</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --warn:#ffb454; --err:#ff5c77; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:22px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:18px; margin-bottom:14px; }
+label { display:block; font-size:13px; color:var(--mut); margin-bottom:6px; }
+textarea { width:100%; padding:10px 12px; background:#11141a; border:1px solid #262a33; border-radius:8px; color:var(--fg); font-size:13px; font-family:monospace; resize:vertical; min-height:120px; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:12px; }
+select, input[type=text] { width:100%; padding:10px 12px; background:#11141a; border:1px solid #262a33; border-radius:8px; color:var(--fg); font-size:15px; font-family:inherit; }
+select:focus, input[type=text]:focus { outline:none; border-color:var(--acc); }
+.chk { display:flex; align-items:center; gap:8px; margin-top:10px; font-size:13px; color:var(--fg); }
+.chk input { width:auto; }
+.result { margin-top:16px; padding:14px; background:#11141a; border-radius:8px; font-size:13px; line-height:1.6; min-height:40px; white-space:pre-wrap; font-family:monospace; max-height:340px; overflow:auto; }
+.status { font-size:12px; color:var(--mut); margin-top:8px; }
+.status.ok { color:var(--ok); }
+.status.err { color:var(--err); }
+.btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+button { padding:8px 14px; background:var(--acc); border:none; border-radius:8px; color:#fff; font-size:13px; cursor:pointer; font-family:inherit; }
+button:hover { opacity:.85; }
+button.sec { background:#262a33; color:var(--fg); }
+button.dl { background:var(--ok); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Line Merge</h1>
+  <p class="sub">Склеить переносы строк в один абзац</p>
+  <div class="card">
+    <label>Текст</label>
+    <textarea id="text" placeholder="Первая строка&#10;Вторая строка&#10;&#10;Новый абзац&#10;продолжение"></textarea>
+    <div class="row">
+      <div>
+        <label>Склейка</label>
+        <select id="mode">
+          <option value="space">Через пробел</option>
+          <option value="empty">Без пробела (как есть)</option>
+          <option value="newline">Оставить \n (только trim)</option>
+        </select>
+      </div>
+      <div>
+        <label>Разделитель абзацев</label>
+        <select id="para">
+          <option value="blank">Пустая строка = новый абзац</option>
+          <option value="none">Всё в одну строку</option>
+        </select>
+      </div>
+    </div>
+    <label class="chk"><input type="checkbox" id="collapseWs" checked> Сжать множественные пробелы</label>
+    <div class="result" id="result">Вставьте текст</div>
+    <div class="btns">
+      <button onclick="merge()">Склеить</button>
+      <button class="dl" onclick="download()">⬇ Скачать</button>
+      <button class="sec" onclick="copyOut()">Копировать</button>
+      <button class="sec" onclick="clearAll()">Clear</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+<script>
+let outText='';
+function merge(){
+  const t=document.getElementById('text').value;
+  const status=document.getElementById('status');
+  const res=document.getElementById('result');
+  if(!t.trim()){ outText=''; res.textContent=''; status.textContent='Пусто'; status.className='status err'; return; }
+  const mode=document.getElementById('mode').value;
+  const para=document.getElementById('para').value;
+  const collapse=document.getElementById('collapseWs').checked;
+  const lines=t.split(/\r?\n/);
+  let paras=[];
+  if(para==='blank'){
+    let cur=[];
+    for(const l of lines){
+      if(l.trim()===''){ if(cur.length) paras.push(cur); cur=[]; }
+      else cur.push(l);
+    }
+    if(cur.length) paras.push(cur);
+  } else {
+    paras=[lines.filter(l=>l.trim()!=='')];
+  }
+  const out=[];
+  for(const p of paras){
+    let s=p.join(mode==='space'?' ':mode==='empty'?'':'\n');
+    s=s.replace(/^\s+|\s+$/g,'');
+    if(collapse && mode!=='newline') s=s.replace(/\s{2,}/g,' ');
+    out.push(s);
+  }
+  outText=out.join(mode==='newline'?'':'\n\n');
+  res.textContent=outText;
+  status.textContent='Строк: '+lines.length+' → абзацев: '+paras.length;
+  status.className='status ok';
+}
+function download(){
+  if(!outText){ document.getElementById('status').textContent='Сначала склейте'; document.getElementById('status').className='status err'; return; }
+  const b=new Blob([outText],{type:'text/plain'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='merged.txt'; a.click(); URL.revokeObjectURL(a.href);
+}
+function copyOut(){
+  if(!outText){ document.getElementById('status').textContent='Нечего копировать'; document.getElementById('status').className='status err'; return; }
+  navigator.clipboard.writeText(outText).then(()=>{ const s=document.getElementById('status'); s.textContent='Скопировано'; s.className='status ok'; });
+}
+function clearAll(){
+  document.getElementById('text').value=''; outText='';
+  document.getElementById('result').textContent='Вставьте текст';
+  document.getElementById('status').textContent='';
+}
+</script>
+</body>
+</html>
