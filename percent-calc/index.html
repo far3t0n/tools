@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Percent Calc</title>
+<style>
+  :root{--bg:#0f1117;--card:#181c25;--fg:#e8eaf0;--mut:#8b93a7;--acc:#5b8cff;--ok:#3ecf8e;--err:#ff6b6b}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--fg);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:24px 16px}
+  .card{width:100%;max-width:620px;background:var(--card);border-radius:14px;padding:24px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+  h1{margin:0 0 4px;font-size:22px}
+  .sub{color:var(--mut);font-size:13px;margin:0 0 18px}
+  .tabs{display:flex;gap:6px;margin-bottom:16px}
+  .tab{flex:1;background:#232838;border:1px solid transparent;color:var(--mut);padding:9px 8px;border-radius:9px;cursor:pointer;font-size:13px;text-align:center;transition:.15s}
+  .tab:hover{color:var(--fg)}
+  .tab.on{background:#2b3350;color:var(--fg);border-color:var(--acc)}
+  .panel{display:none}
+  .panel.on{display:block}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
+  .row label{font-size:13px;color:var(--mut);white-space:nowrap}
+  input[type=number]{background:#0d1017;border:1px solid #2c3346;color:var(--fg);border-radius:8px;padding:9px 11px;font-size:15px;width:110px}
+  input[type=number]:focus{outline:none;border-color:var(--acc)}
+  .btn{background:var(--acc);border:none;color:#fff;padding:10px 16px;border-radius:9px;cursor:pointer;font-size:14px;font-weight:600;transition:.15s}
+  .btn:hover{filter:brightness(1.1)}
+  .btn.ghost{background:#232838;color:var(--mut)}
+  .result{margin-top:16px;background:#0d1017;border:1px solid #2c3346;border-radius:10px;padding:14px;min-height:52px;display:flex;flex-direction:column;gap:8px}
+  .result .val{font-size:20px;font-weight:700;color:var(--ok);word-break:break-all}
+  .result .hint{color:var(--mut);font-size:12px}
+  .result .err{color:var(--err);font-size:14px}
+  .copy{align-self:flex-start;background:#232838;color:var(--fg);border:none;border-radius:7px;padding:6px 12px;cursor:pointer;font-size:12px}
+  .copy:hover{background:#2c3346}
+  footer{margin-top:18px;color:var(--mut);font-size:12px}
+  footer a{color:var(--acc);text-decoration:none}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Percent Calc</h1>
+  <p class="sub">Percent of a number · number as a percent · percent change</p>
+  <div class="tabs">
+    <button class="tab on" data-p="0">X% of Y</button>
+    <button class="tab" data-p="1">Y is X% of Z</button>
+    <button class="tab" data-p="2">Change A→B</button>
+  </div>
+
+  <div class="panel on" id="p0">
+    <div class="row"><label>Percent</label><input type="number" id="a0" placeholder="e.g. 15"><label>% of</label><input type="number" id="b0" placeholder="e.g. 200"></div>
+    <button class="btn" id="calc0">Calculate</button>
+  </div>
+  <div class="panel" id="p1">
+    <div class="row"><label>Number</label><input type="number" id="a1" placeholder="e.g. 30"><label>is</label><input type="number" id="b1" placeholder="e.g. 15"><label>% of</label><input type="number" id="c1" placeholder="=?"></div>
+    <button class="btn" id="calc1">Calculate</button>
+  </div>
+  <div class="panel" id="p2">
+    <div class="row"><label>From</label><input type="number" id="a2" placeholder="e.g. 80"><label>To</label><input type="number" id="b2" placeholder="e.g. 100"></div>
+    <button class="btn" id="calc2">Calculate</button>
+  </div>
+
+  <div class="result" id="res"></div>
+  <footer><a href="../">← all tools</a></footer>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+function fmt(n){
+  if(!isFinite(n))return '∞';
+  if(Number.isInteger(n))return n.toLocaleString('en-US');
+  const r=parseFloat(n.toFixed(6));
+  return r.toLocaleString('en-US',{maximumFractionDigits:6});
+}
+function out(html, copyText){
+  const res=$('res');
+  res.innerHTML=html;
+  const b=res.querySelector('.copy');
+  if(b&&copyText)b.onclick=()=>navigator.clipboard&&navigator.clipboard.writeText(copyText).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1200)});
+}
+function show(i){
+  document.querySelectorAll('.tab').forEach((t,k)=>t.classList.toggle('on',k===i));
+  document.querySelectorAll('.panel').forEach((p,k)=>p.classList.toggle('on',k===i));
+}
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>show(+t.dataset.p));
+
+$('calc0').onclick=()=>{
+  const a=parseFloat($('a0').value), b=parseFloat($('b0').value);
+  if(isNaN(a)||isNaN(b))return out('<span class="err">Fill both fields with numbers.</span>');
+  const r=a*b/100;
+  out(`<div class="val">${fmt(r)}</div><div class="hint">${fmt(a)}% of ${fmt(b)} = ${fmt(r)}</div><button class="copy">Copy</button>`, String(r));
+};
+$('calc1').onclick=()=>{
+  const a=parseFloat($('a1').value), b=parseFloat($('b1').value), c=parseFloat($('c1').value);
+  if(isNaN(a)||isNaN(b)||isNaN(c))return out('<span class="err">Fill all three fields with numbers.</span>');
+  if(c===0)return out('<span class="err">Base can’t be 0 — division by zero.</span>');
+  const r=a*100/c;
+  out(`<div class="val">${fmt(r)}%</div><div class="hint">${fmt(a)} is ${fmt(r)}% of ${fmt(c)}</div><button class="copy">Copy</button>`, fmt(r)+'%');
+};
+$('calc2').onclick=()=>{
+  const a=parseFloat($('a2').value), b=parseFloat($('b2').value);
+  if(isNaN(a)||isNaN(b))return out('<span class="err">Fill both fields with numbers.</span>');
+  if(a===0)return out('<span class="err">Base can’t be 0 — division by zero.</span>');
+  const r=(b-a)/a*100;
+  const dir=r>=0?'increase':'decrease';
+  out(`<div class="val">${r>=0?'+':'−'}${fmt(Math.abs(r))}%</div><div class="hint">${fmt(a)} → ${fmt(b)}: ${dir} of ${fmt(Math.abs(r))}%</div><button class="copy">Copy</button>`, (r>=0?'+':'-')+fmt(Math.abs(r))+'%');
+};
+</script>
+</body>
+</html>
