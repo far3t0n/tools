@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CSV ↔ TSV конвертер</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh;padding:2rem}
+.container{max-width:800px;margin:0 auto}
+h1{font-size:1.5rem;margin-bottom:1rem;color:#38bdf8}
+.desc{color:#94a3b8;margin-bottom:1.5rem;font-size:.9rem}
+.input-box{width:100%;min-height:200px;background:#1e293b;border:1px solid #334155;border-radius:8px;padding:12px;font-family:monospace;font-size:.9rem;color:#e2e8f0;resize:vertical;margin-bottom:1rem}
+.input-box:focus{outline:none;border-color:#38bdf8}
+.options{display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:1rem;align-items:center}
+label{font-size:.85rem;color:#94a3b8}
+input[type=text]{background:#1e293b;border:1px solid #334155;border-radius:6px;padding:8px 12px;color:#e2e8f0;font-family:monospace;font-size:.9rem;width:280px}
+input[type=text]:focus{outline:none;border-color:#38bdf8}
+select{background:#1e293b;border:1px solid #334155;border-radius:6px;padding:8px 12px;color:#e2e8f0;font-size:.9rem;margin-top:4px;display:block}
+button{background:#38bdf8;color:#0f172a;border:none;border-radius:6px;padding:10px 20px;font-size:.9rem;font-weight:600;cursor:pointer;margin-right:8px}
+button:hover{background:#7dd3fc}
+button.secondary{background:#334155;color:#e2e8f0}
+button.secondary:hover{background:#475569}
+.output-box{width:100%;min-height:150px;background:#1e293b;border:1px solid #334155;border-radius:8px;padding:12px;font-family:monospace;font-size:.9rem;color:#e2e8f0;resize:vertical;margin-top:1rem;white-space:pre}
+.stats{color:#64748b;font-size:.8rem;margin-top:.5rem}
+.hint{color:#64748b;font-size:.75rem;margin-top:.5rem}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>CSV ↔ TSV конвертер</h1>
+<p class="desc">Конвертируйте CSV в TSV и наоборот. Поддержка кавычек и экранирования.</p>
+
+<textarea id="input" class="input-box" placeholder="Вставьте CSV или TSV...&#10;name,age,city&#10;Ivan,30,Moscow"></textarea>
+
+<div class="options">
+  <div>
+    <label for="direction">Направление:</label>
+    <select id="direction">
+      <option value="csv2tsv">CSV → TSV</option>
+      <option value="tsv2csv">TSV → CSV</option>
+    </select>
+  </div>
+</div>
+
+<button onclick="process()">Конвертировать</button>
+<button class="secondary" onclick="copyResult()">Копировать</button>
+<button class="secondary" onclick="downloadResult()">Скачать</button>
+
+<div id="output" class="output-box"></div>
+<p id="stats" class="stats"></p>
+<p class="hint">CSV использует запятую, TSV — табуляцию. Поля в кавычках обрабатываются корректно.</p>
+</div>
+
+<script>
+const input = document.getElementById('input');
+const direction = document.getElementById('direction');
+const output = document.getElementById('output');
+const stats = document.getElementById('stats');
+
+let lastResult = '';
+
+function parseDelimited(text, delim) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (text[i+1] === '"') { field += '"'; i++; }
+        else inQuotes = false;
+      } else field += c;
+    } else {
+      if (c === '"') inQuotes = true;
+      else if (c === delim) { row.push(field); field = ''; }
+      else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+      else if (c === '\r') { /* skip */ }
+      else field += c;
+    }
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+function escapeField(field, delim) {
+  if (field.includes(delim) || field.includes('"') || field.includes('\n')) {
+    return '"' + field.replace(/"/g, '""') + '"';
+  }
+  return field;
+}
+
+function serialize(rows, delim) {
+  return rows.map(r => r.map(f => escapeField(f, delim)).join(delim)).join('\n');
+}
+
+function process() {
+  const text = input.value;
+  if (!text.trim()) { output.textContent = ''; stats.textContent = ''; return; }
+  const isCsv2Tsv = direction.value === 'csv2tsv';
+  const inDelim = isCsv2Tsv ? ',' : '\t';
+  const outDelim = isCsv2Tsv ? '\t' : ',';
+  const rows = parseDelimited(text, inDelim);
+  lastResult = serialize(rows, outDelim);
+  output.textContent = lastResult;
+  stats.textContent = `Строк: ${rows.length}, колонок: ${Math.max(0, ...rows.map(r => r.length))}`;
+}
+
+function copyResult() {
+  if (!lastResult) return;
+  navigator.clipboard.writeText(lastResult).then(() => {
+    const btn = document.querySelector('button.secondary');
+    const old = btn.textContent;
+    btn.textContent = 'Скопировано!';
+    setTimeout(() => btn.textContent = old, 1500);
+  });
+}
+
+function downloadResult() {
+  if (!lastResult) return;
+  const ext = direction.value === 'csv2tsv' ? 'tsv' : 'csv';
+  const blob = new Blob([lastResult], {type: 'text/plain;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'converted.' + ext;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+</script>
+</body>
+</html>
