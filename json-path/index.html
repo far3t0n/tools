@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>JSON Path — извлечь значение по JSON path</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:860px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+input[type=text] { background:#12141a; color:var(--fg); border:1px solid #2c313c; border-radius:8px; padding:7px 10px; font-size:13px; font-family:inherit; flex:1; min-width:200px; }
+textarea { width:100%; min-height:220px; background:#12141a; color:var(--fg); border:1px solid #262a33; border-radius:8px; padding:12px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.6; resize:vertical; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:340px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre-wrap; word-break:break-all; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+@media (max-width:720px) { .grid2 { grid-template-columns:1fr; } }
+.hint { font-size:11px; color:var(--mut); margin-top:6px; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>JSON Path</h1>
+  <p class="sub">Извлечь значение из JSON по пути. Локально, без сети.</p>
+
+  <div class="card">
+    <div class="row" style="margin-top:0">
+      <label>Path
+        <input type="text" id="path" placeholder='$.users[0].name' style="flex:1; min-width:180px;">
+      </label>
+    </div>
+    <div class="row">
+      <button id="run">Извлечь</button>
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="dl" disabled>Скачать</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+    <div class="hint">Поддержка: $.key, $.key.subkey, $.arr[0], $.arr[0].prop, $.arr[*].prop (все элементы), $["key with space"]</div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <h3 style="margin:0 0 10px; font-size:14px; color:var(--mut)">JSON</h3>
+      <textarea id="inp" placeholder='{"users":[{"name":"Alice","age":30},{"name":"Bob","age":25}]}'></textarea>
+    </div>
+    <div class="card">
+      <div class="row" style="justify-content:space-between; margin:0 0 10px">
+        <h3 style="margin:0; font-size:14px; color:var(--mut)">Результат</h3>
+        <div class="status" id="status"></div>
+      </div>
+      <pre id="out">—</pre>
+      <div class="stats" id="stats"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), out = $('out'), status = $('status'), stats = $('stats'), pathEl = $('path');
+let result = '';
+
+// Parse a JSON path like $.a.b[0].c or $["key"]
+function parsePath(p) {
+  // strip leading $
+  let s = p.trim();
+  if (s === '' || s === '$') return [];
+  if (!s.startsWith('$')) throw new Error('Path должен начинаться с $');
+  s = s.slice(1);
+  const parts = [];
+  let i = 0;
+  while (i < s.length) {
+    if (s[i] === '.') {
+      i++;
+      // read key until next . or [
+      let key = '';
+      while (i < s.length && s[i] !== '.' && s[i] !== '[') {
+        key += s[i]; i++;
+      }
+      if (key === '') throw new Error('Пустой ключ в пути');
+      parts.push(key);
+    } else if (s[i] === '[') {
+      i++;
+      if (s[i] === '*' ) {
+        parts.push('*'); i++;
+        if (s[i] !== ']') throw new Error('Ожидалась ] после *');
+        i++;
+      } else if (s[i] === '"' || s[i] === "'") {
+        const q = s[i]; i++;
+        let key = '';
+        while (i < s.length && s[i] !== q) { key += s[i]; i++; }
+        if (s[i] !== q) throw new Error('Незакрытая кавычка в ключе');
+        i++; // skip closing quote
+        if (s[i] !== ']') throw new Error('Ожидалась ] после ключа в []');
+        i++;
+        parts.push(key);
+      } else {
+        let idx = '';
+        while (i < s.length && s[i] !== ']') { idx += s[i]; i++; }
+        if (s[i] !== ']') throw new Error('Незакрытая скобка []');
+        i++;
+        const n = parseInt(idx, 10);
+        if (isNaN(n)) throw new Error('Некорректный индекс: ' + idx);
+        parts.push(n);
+      }
+    } else {
+      throw new Error('Неожиданный символ в пути: ' + s[i] + ' (позиция ' + i + ')');
+    }
+  }
+  return parts;
+}
+
+// Resolve path against data, returns array of matches
+function resolve(data, parts) {
+  let current = [data];
+  for (const part of parts) {
+    const next = [];
+    for (const item of current) {
+      if (item === null || item === undefined) continue;
+      if (part === '*') {
+        if (Array.isArray(item)) {
+          for (const v of item) next.push(v);
+        } else if (typeof item === 'object') {
+          for (const k of Object.keys(item)) next.push(item[k]);
+        }
+      } else if (typeof part === 'number') {
+        if (Array.isArray(item) && part >= 0 && part < item.length) {
+          next.push(item[part]);
+        }
+      } else {
+        if (typeof item === 'object' && !Array.isArray(item) && part in item) {
+          next.push(item[part]);
+        }
+      }
+    }
+    current = next;
+  }
+  return current;
+}
+
+function run() {
+  const jsonStr = inp.value;
+  const pathStr = pathEl.value;
+  if (!jsonStr.trim()) {
+    status.textContent = 'Вставьте JSON';
+    status.className = 'status bad';
+    out.textContent = '—';
+    stats.textContent = '';
+    result = '';
+    $('copy').disabled = $('dl').disabled = true;
+    return;
+  }
+  if (!pathStr.trim()) {
+    status.textContent = 'Укажите path';
+    status.className = 'status bad';
+    out.textContent = '—';
+    stats.textContent = '';
+    result = '';
+    $('copy').disabled = $('dl').disabled = true;
+    return;
+  }
+  try {
+    const data = JSON.parse(jsonStr);
+    const parts = parsePath(pathStr);
+    const matches = resolve(data, parts);
+    if (matches.length === 0) {
+      status.textContent = 'Путь не найден';
+      status.className = 'status bad';
+      out.textContent = '—';
+      stats.textContent = '';
+      result = '';
+      $('copy').disabled = $('dl').disabled = true;
+      return;
+    }
+    // Single match: show value directly; multiple: show array
+    let display;
+    if (matches.length === 1) {
+      display = JSON.stringify(matches[0], null, 2);
+    } else {
+      display = JSON.stringify(matches, null, 2);
+    }
+    result = display;
+    out.textContent = display;
+    status.className = 'status ok';
+    status.textContent = matches.length === 1 ? '1 совпадение' : matches.length + ' совпадений';
+    stats.textContent = 'Путь: ' + pathStr + ' → ' + matches.length + ' знач.';
+    $('copy').disabled = $('dl').disabled = false;
+  } catch (e) {
+    status.textContent = 'Ошибка: ' + e.message;
+    status.className = 'status bad';
+    out.textContent = '—';
+    stats.textContent = '';
+    result = '';
+    $('copy').disabled = $('dl').disabled = true;
+  }
+}
+
+$('run').onclick = run;
+$('clear').onclick = () => {
+  inp.value = '';
+  pathEl.value = '';
+  out.textContent = '—';
+  status.textContent = '';
+  stats.textContent = '';
+  result = '';
+  $('copy').disabled = $('dl').disabled = true;
+};
+$('copy').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(result);
+    status.textContent = 'Скопировано';
+    status.className = 'status ok';
+  } catch (e) {
+    status.textContent = 'Не удалось скопировать';
+    status.className = 'status bad';
+  }
+};
+$('dl').onclick = () => {
+  const blob = new Blob([result], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'json-path-result.json';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+// live re-run on input
+inp.addEventListener('input', () => { if (result) run(); });
+pathEl.addEventListener('input', () => { if (result) run(); });
+// Enter in path field triggers run
+pathEl.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+</script>
+</body>
+</html>
