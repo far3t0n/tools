@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Удалить строки по номерам</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,-apple-system,sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh;padding:2rem}
+.container{max-width:800px;margin:0 auto}
+h1{font-size:1.5rem;margin-bottom:1rem;color:#38bdf8}
+.desc{color:#94a3b8;margin-bottom:1.5rem;font-size:.9rem}
+.input-box{width:100%;min-height:200px;background:#1e293b;border:1px solid #334155;border-radius:8px;padding:12px;font-family:monospace;font-size:.9rem;color:#e2e8f0;resize:vertical;margin-bottom:1rem}
+.input-box:focus{outline:none;border-color:#38bdf8}
+.options{display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:1rem;align-items:center}
+label{font-size:.85rem;color:#94a3b8}
+input[type=text]{background:#1e293b;border:1px solid #334155;border-radius:6px;padding:8px 12px;color:#e2e8f0;font-family:monospace;font-size:.9rem;width:280px}
+input[type=text]:focus{outline:none;border-color:#38bdf8}
+button{background:#38bdf8;color:#0f172a;border:none;border-radius:6px;padding:10px 20px;font-size:.9rem;font-weight:600;cursor:pointer;margin-right:8px}
+button:hover{background:#7dd3fc}
+button.secondary{background:#334155;color:#e2e8f0}
+button.secondary:hover{background:#475569}
+.output-box{width:100%;min-height:150px;background:#1e293b;border:1px solid #334155;border-radius:8px;padding:12px;font-family:monospace;font-size:.9rem;color:#e2e8f0;resize:vertical;margin-top:1rem}
+.stats{color:#64748b;font-size:.8rem;margin-top:.5rem}
+.hint{color:#64748b;font-size:.75rem;margin-top:.5rem}
+</style>
+</head>
+<body>
+<div class="container">
+<h1>Удалить строки по номерам</h1>
+<p class="desc">Удалите строки по номерам (через запятую: 1,3,5-10) или по regex. Показаны оставшиеся строки.</p>
+
+<textarea id="input" class="input-box" placeholder="Вставьте текст..."></textarea>
+
+<div class="options">
+  <div>
+    <label for="mode">Режим:</label>
+    <select id="mode" style="background:#1e293b;border:1px solid #334155;border-radius:6px;padding:8px 12px;color:#e2e8f0;font-size:.9rem;margin-top:4px;display:block">
+      <option value="numbers">По номерам</option>
+      <option value="regex">По regex</option>
+    </select>
+  </div>
+  <div>
+    <label for="expr" id="expr-label">Номера (1,3,5-10):</label>
+    <input type="text" id="expr" style="margin-top:4px;display:block" placeholder="1,3,5-10">
+  </div>
+</div>
+
+<button onclick="process()">Удалить</button>
+<button class="secondary" onclick="copyResult()">Копировать</button>
+<button class="secondary" onclick="downloadResult()">Скачать</button>
+
+<div id="output" class="output-box"></div>
+<p id="stats" class="stats"></p>
+<p class="hint">Формат номеров: 1,3,5-10,15. Диапазоны через дефис.</p>
+</div>
+
+<script>
+const input = document.getElementById('input');
+const mode = document.getElementById('mode');
+const expr = document.getElementById('expr');
+const exprLabel = document.getElementById('expr-label');
+const output = document.getElementById('output');
+const stats = document.getElementById('stats');
+
+let lastResult = '';
+
+mode.addEventListener('change', () => {
+  if (mode.value === 'regex') {
+    exprLabel.textContent = 'Regex:';
+    expr.placeholder = 'foo.*bar';
+  } else {
+    exprLabel.textContent = 'Номера (1,3,5-10):';
+    expr.placeholder = '1,3,5-10';
+  }
+});
+
+function parseNumbers(str) {
+  const set = new Set();
+  if (!str.trim()) return set;
+  const parts = str.split(',').map(s => s.trim()).filter(s => s);
+  for (const p of parts) {
+    if (p.includes('-')) {
+      const [a, b] = p.split('-').map(Number);
+      if (isNaN(a) || isNaN(b)) continue;
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      for (let i = lo; i <= hi; i++) set.add(i);
+    } else {
+      const n = Number(p);
+      if (!isNaN(n)) set.add(n);
+    }
+  }
+  return set;
+}
+
+function process() {
+  const text = input.value;
+  if (!text) { output.value = ''; stats.textContent = ''; return; }
+  const lines = text.split('\n');
+  const m = mode.value;
+  const e = expr.value;
+  let removed = 0;
+  const result = [];
+
+  if (m === 'numbers') {
+    const toRemove = parseNumbers(e);
+    lines.forEach((line, i) => {
+      if (toRemove.has(i + 1)) { removed++; }
+      else { result.push(line); }
+    });
+  } else {
+    let re;
+    try { re = new RegExp(e, 'g'); } catch { output.value = 'Ошибка regex: ' + e; stats.textContent = ''; return; }
+    lines.forEach(line => {
+      if (re.test(line)) { removed++; }
+      else { result.push(line); }
+    });
+  }
+
+  lastResult = result.join('\n');
+  output.value = lastResult;
+  stats.textContent = `Было: ${lines.length} строк → Осталось: ${result.length} (удалено: ${removed})`;
+}
+
+function copyResult() {
+  if (!lastResult) return;
+  navigator.clipboard.writeText(lastResult).then(() => {
+    stats.textContent = 'Скопировано!';
+  });
+}
+
+function downloadResult() {
+  if (!lastResult) return;
+  const blob = new Blob([lastResult], {type: 'text/plain'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'result.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+</script>
+</body>
+</html>
