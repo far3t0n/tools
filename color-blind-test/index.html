@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Color Blind Test — тест зрения</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:720px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.plabel { font-size:12px; color:var(--mut); margin-bottom:6px; }
+.plate-wrap { display:flex; justify-content:center; }
+.plate-wrap canvas { width:100%; max-width:420px; height:auto; border-radius:10px; border:1px solid #262a33; display:block; background:#12141a; }
+.chips { display:flex; gap:8px; flex-wrap:wrap; }
+.chip { background:transparent; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:8px 14px; font-size:13px; cursor:pointer; }
+.chip.on { background:var(--acc); border-color:var(--acc); color:#fff; }
+.opts { display:grid; grid-template-columns:repeat(auto-fill, minmax(70px,1fr)); gap:10px; margin-top:14px; }
+.opt { background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:10px; padding:14px 6px; font-size:18px; cursor:pointer; text-align:center; font-variant-numeric:tabular-nums; }
+.opt:hover { border-color:var(--acc); }
+.opt.right { border-color:var(--ok); background:rgba(62,207,142,.12); color:var(--ok); }
+.opt.wrong { border-color:var(--bad); background:rgba(224,85,85,.12); color:var(--bad); }
+.score { display:flex; justify-content:space-between; font-size:13px; color:var(--mut); margin-top:6px; }
+.score b { color:var(--fg); }
+.hint { font-size:11px; color:var(--mut); margin-top:10px; line-height:1.5; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Color Blind Test</h1>
+  <p class="sub">Табы Исихары: найди число в пятнистом круге. Чем сложнее отличить цвет цифр от фона — тем сильнее аномалия. Всё генерируется локально в браузере.</p>
+
+  <div class="card">
+    <div class="plate-wrap"><canvas id="plate" width="420" height="420"></canvas></div>
+    <div class="status" id="status"></div>
+    <div class="row">
+      <button class="ghost" id="next">Следующий таб</button>
+      <button class="ghost" id="reset">Сбросить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="plabel">Вопрос: какое число на табе? (нажми вариант)</div>
+    <div class="opts" id="opts"></div>
+    <div class="score"><span>Ответов верно: <b id="correct">0</b></span><span>Всего: <b id="total">0</b></span></div>
+    <div class="hint">Варианты: верное число + 3 близких. Таб генерируется случайно — цифры, размер точек и оттенки.</div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const cv = document.getElementById('plate');
+  const ctx = cv.getContext('2d');
+  const S = cv.width;
+
+  const statusEl = document.getElementById('status');
+  const optsEl = document.getElementById('opts');
+  const correctEl = document.getElementById('correct');
+  const totalEl = document.getElementById('total');
+
+  let state = { number: null, total: 0, correct: 0, answered: false };
+
+  // Color palette pairs (bg, fg) typical of Ishihara plates.
+  const PALETTES = [
+    { bg:[196,178,120], fg:[120,60,50] },   // tan / red-brown
+    { bg:[150,180,120], fg:[150,60,50] },   // green / red
+    { bg:[180,170,120], fg:[70,120,60] },   // tan / green
+    { bg:[140,150,170], fg:[120,80,140] },  // blue-grey / purple
+    { bg:[190,150,120], fg:[90,60,120] },   // orange / purple
+    { bg:[120,140,150], fg:[190,140,90] },  // grey-blue / orange
+  ];
+
+  function randInt(a,b){ return a + Math.floor(Math.random()*(b-a+1)); }
+  function pick(arr){ return arr[randInt(0,arr.length-1)]; }
+
+  function shade(c, amt){
+    return [ c[0]+amt, c[1]+amt, c[2]+amt ].map(v=>Math.max(0,Math.min(255,v|0)));
+  }
+  function css(c, a){ return a===undefined ? 'rgb('+c.join(',')+')' : 'rgba('+c.join(',')+','+a+')'; }
+
+  function drawPlate(){
+    const pal = pick(PALETTES);
+    // random 1- or 2-digit number
+    state.number = Math.random()<0.5 ? randInt(2,9) : randInt(10,99);
+    statusEl.textContent = ''; statusEl.className = 'status';
+    state.answered = false;
+
+    // Background dots
+    const bgDot = 7;
+    for(let x=-10; x<S+10; x+=bgDot){
+      for(let y=-10; y<S+10; y+=bgDot){
+        const jx = x + randInt(-2,2), jy = y + randInt(-2,2);
+        const c = shade(pal.bg, randInt(-18,18));
+        ctx.fillStyle = css(c);
+        ctx.beginPath();
+        ctx.arc(jx, jy, bgDot*randInt(7,10)/10, 0, Math.PI*2);
+        ctx.fill();
+      }
+    }
+
+    // Number drawn with foreground dots
+    const numStr = String(state.number);
+    const fontSize = numStr.length===1 ? 220 : 150;
+    ctx.font = 'bold ' + fontSize + 'px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    // Mask: render number to offscreen, sample dots where number is
+    const off = document.createElement('canvas');
+    off.width = S; off.height = S;
+    const octx = off.getContext('2d');
+    octx.fillStyle = '#000';
+    octx.font = 'bold ' + fontSize + 'px system-ui, sans-serif';
+    octx.textAlign = 'center';
+    octx.textBaseline = 'middle';
+    octx.fillText(numStr, S/2, S/2);
+    const img = octx.getImageData(0,0,S,S).data;
+
+    const fgStep = 9;
+    for(let x=0; x<S; x+=fgStep){
+      for(let y=0; y<S; y+=fgStep){
+        const idx = (y*S + x)*4 + 3; // alpha
+        if(img[idx] > 128){
+          const c = shade(pal.fg, randInt(-14,14));
+          ctx.fillStyle = css(c);
+          ctx.beginPath();
+          ctx.arc(x + randInt(-2,2), y + randInt(-2,2), fgStep*randInt(7,11)/10, 0, Math.PI*2);
+          ctx.fill();
+        }
+      }
+    }
+    buildOptions();
+  }
+
+  function buildOptions(){
+    const correct = state.number;
+    const set = new Set([correct]);
+    let guard = 0;
+    while(set.size < 4 && guard++ < 50){
+      let cand;
+      if(correct < 10) cand = randInt(2,9);
+      else cand = correct + randInt(-20,20);
+      if(cand>0) set.add(cand);
+    }
+    // fill if needed
+    let filler = 2;
+    while(set.size < 4){ set.add(filler*3+1); filler++; }
+    const arr = Array.from(set).sort(()=>Math.random()-0.5);
+    optsEl.innerHTML = '';
+    arr.forEach(v=>{
+      const b = document.createElement('button');
+      b.className = 'opt';
+      b.textContent = v;
+      b.onclick = ()=>answer(v, b);
+      optsEl.appendChild(b);
+    });
+  }
+
+  function answer(v, btn){
+    if(state.answered) return;
+    state.answered = true;
+    state.total++;
+    totalEl.textContent = state.total;
+    if(v === state.number){
+      state.correct++;
+      correctEl.textContent = state.correct;
+      btn.classList.add('right');
+      statusEl.textContent = 'Верно! ('+v+')';
+      statusEl.className = 'status ok';
+    } else {
+      btn.classList.add('wrong');
+      statusEl.textContent = 'Неверно. Правильный ответ: '+state.number;
+      statusEl.className = 'status bad';
+      // reveal correct
+      optsEl.querySelectorAll('.opt').forEach(o=>{
+        if(parseInt(o.textContent,10)===state.number) o.classList.add('right');
+      });
+    }
+  }
+
+  document.getElementById('next').onclick = ()=>{ drawPlate(); };
+  document.getElementById('reset').onclick = ()=>{
+    state.total = 0; state.correct = 0;
+    correctEl.textContent = '0'; totalEl.textContent = '0';
+    statusEl.textContent = ''; statusEl.className = 'status';
+    drawPlate();
+  };
+
+  drawPlate();
+})();
+</script>
+</body>
+</html>
