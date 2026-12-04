@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CSS Grid Gen — N строк × M столбцов → CSS grid</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --border:#262a33; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; padding:24px 16px; }
+.wrap { max-width:900px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:14px; }
+label { font-size:13px; color:var(--mut); }
+select, input[type=text], input[type=number] { background:var(--card); border:1px solid var(--border); color:var(--fg); border-radius:8px; padding:8px 10px; font-size:13px; }
+textarea { width:100%; background:#12151b; border:1px solid var(--border); color:#c9d1e0; border-radius:10px; padding:12px; font-family:ui-monospace,Menlo,Consolas,monospace; font-size:13px; min-height:140px; resize:vertical; white-space:pre; overflow:auto; }
+button { background:var(--acc); color:#fff; border:0; border-radius:8px; padding:9px 16px; font-size:13px; cursor:pointer; }
+button:hover { filter:brightness(1.1); }
+button.sec { background:var(--card); border:1px solid var(--border); color:var(--fg); }
+.preview { display:grid; gap:8px; margin:14px 0; padding:12px; background:#12151b; border:1px solid var(--border); border-radius:10px; }
+.pc { background:var(--card); border:1px solid var(--acc); border-radius:6px; padding:10px; text-align:center; font-size:11px; color:var(--mut); min-height:40px; display:flex; align-items:center; justify-content:center; }
+.err { color:#f87171; font-size:13px; margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>CSS Grid Gen</h1>
+  <p class="sub">N строк × M столбцов → CSS grid. Gap, auto-fit/minmax, copy/download.</p>
+  <div class="row">
+    <label>Строки:</label>
+    <input type="number" id="rows" value="3" min="1" max="20" style="width:60px">
+    <label>Столбцы:</label>
+    <input type="number" id="cols" value="3" min="1" max="20" style="width:60px">
+    <label>Gap (px):</label>
+    <input type="number" id="gap" value="10" min="0" max="100" style="width:60px">
+  </div>
+  <div class="row">
+    <label>Ширина колонки:</label>
+    <select id="colMode">
+      <option value="fixed">фиксированная (px)</option>
+      <option value="fr">fr (равные доли)</option>
+      <option value="auto-fit">auto-fit + minmax</option>
+      <option value="auto-fill">auto-fill + minmax</option>
+    </select>
+    <input type="number" id="colWidth" value="200" min="10" max="1000" style="width:80px" title="Ширина колонки для fixed / minmax">
+    <label>Алиас:</label>
+    <input type="text" id="alias" value="grid" style="width:80px">
+  </div>
+  <div class="preview" id="preview"></div>
+  <div class="row">
+    <button class="sec" id="copy">Копировать</button>
+    <button class="sec" id="dl">Скачать .css</button>
+  </div>
+  <textarea id="out" readonly spellcheck="false"></textarea>
+  <div class="err" id="err"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const rows = $('rows'), cols = $('cols'), gap = $('gap'),
+      colMode = $('colMode'), colWidth = $('colWidth'),
+      alias = $('alias'), preview = $('preview'),
+      out = $('out'), err = $('err');
+
+function generate() {
+  err.textContent = '';
+  const r = Math.max(1, Math.min(20, parseInt(rows.value) || 1));
+  const c = Math.max(1, Math.min(20, parseInt(cols.value) || 1));
+  const g = Math.max(0, parseInt(gap.value) || 0);
+  const w = Math.max(10, parseInt(colWidth.value) || 200);
+  const a = alias.value.trim() || 'grid';
+  rows.value = r; cols.value = c; gap.value = g; colWidth.value = w;
+
+  let template;
+  if (colMode.value === 'fixed') template = `repeat(${c}, ${w}px)`;
+  else if (colMode.value === 'fr') template = `repeat(${c}, 1fr)`;
+  else if (colMode.value === 'auto-fit') template = `repeat(auto-fit, minmax(${w}px, 1fr))`;
+  else template = `repeat(auto-fill, minmax(${w}px, 1fr))`;
+
+  let css = `.${a} {\n`;
+  css += `  display: grid;\n`;
+  css += `  grid-template-columns: ${template};\n`;
+  if (r > 1) css += `  grid-template-rows: repeat(${r}, 1fr);\n`;
+  css += `  gap: ${g}px;\n`;
+  css += `}\n`;
+  out.value = css;
+
+  // preview
+  preview.style.gridTemplateColumns =
+    colMode.value === 'fixed' ? `repeat(${c}, ${Math.min(w, 120)}px)` :
+    colMode.value === 'fr' ? `repeat(${c}, 1fr)` :
+    `repeat(${c}, minmax(${Math.min(w, 120)}px, 1fr))`;
+  preview.style.gridTemplateRows = r > 1 ? `repeat(${r}, 1fr)` : 'auto';
+  preview.style.gap = g + 'px';
+  preview.innerHTML = '';
+  for (let i = 0; i < r * c; i++) {
+    const d = document.createElement('div');
+    d.className = 'pc';
+    d.textContent = i + 1;
+    preview.appendChild(d);
+  }
+}
+
+['input','change'].forEach(ev => {
+  [rows, cols, gap, colMode, colWidth, alias].forEach(el => el.addEventListener(ev, generate));
+});
+
+$('copy').onclick = () => {
+  if (!out.value) return;
+  navigator.clipboard.writeText(out.value).then(() => {
+    $('copy').textContent = '✓ Скопировано';
+    setTimeout(() => { $('copy').textContent = 'Копировать'; }, 1200);
+  });
+};
+$('dl').onclick = () => {
+  if (!out.value) return;
+  const blob = new Blob([out.value], { type: 'text/css' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (alias.value.trim() || 'grid') + '.css';
+  a.click();
+  URL.revokeObjectURL(a.href);
+};
+generate();
+</script>
+</body>
+</html>
