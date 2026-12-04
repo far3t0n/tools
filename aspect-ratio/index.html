@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Aspect Ratio — W×H</title>
+<style>
+:root{--bg:#0f1117;--card:#1a1d27;--border:#2a2d3a;--text:#e4e4e7;--muted:#9ca3af;--accent:#6366f1;--green:#22c55e;--red:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:2rem 1rem}
+a{color:var(--accent);text-decoration:none}
+h1{font-size:1.4rem;margin:0 0 .5rem}
+.sub{color:var(--muted);font-size:.85rem;margin-bottom:1.5rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.25rem;width:100%;max-width:640px;margin-bottom:1rem}
+label{font-size:.8rem;color:var(--muted);display:block;margin-bottom:.4rem}
+.row{display:flex;gap:.75rem;margin:.75rem 0;align-items:center;flex-wrap:wrap}
+.row label{margin:0}
+input[type=text],input[type=number],select,textarea{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:.5rem .7rem;font-family:monospace;font-size:.9rem}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent)}
+button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:.55rem 1.1rem;font-size:.9rem;cursor:pointer;font-weight:600}
+button:hover{opacity:.85}
+button.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+.presets{display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0}
+.chip{background:var(--bg);border:1px solid var(--border);border-radius:99px;padding:.35rem .8rem;font-size:.8rem;cursor:pointer;color:var(--text)}
+.chip:hover{border-color:var(--accent)}
+.chip.on{border-color:var(--accent);color:var(--accent)}
+.results{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;margin:.75rem 0}
+.result-item{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:.6rem .8rem;text-align:center}
+.result-item .lbl{font-size:.7rem;color:var(--muted)}
+.result-item .val{font-size:1.1rem;font-weight:700;margin-top:.2rem;cursor:pointer}
+.result-item .val:hover{color:var(--accent)}
+.status{font-size:.8rem;margin-top:.5rem;min-height:1.2em}
+.status.ok{color:var(--green)}
+.status.err{color:var(--red)}
+.canvas-wrap{display:flex;justify-content:center;margin:.75rem 0}
+canvas{border:1px solid var(--border);border-radius:8px;background:var(--bg);max-width:100%}
+</style>
+</head>
+<body>
+<a href="/" style="margin-bottom:.5rem;font-size:.8rem">← Tools</a>
+<h1>Aspect Ratio</h1>
+<p class="sub">Соотношение сторон → W×H (и обратно) · presets</p>
+
+<div class="card">
+  <div class="row" style="margin-bottom:.5rem">
+    <div style="flex:1">
+      <label for="ratio">Соотношение</label>
+      <input type="text" id="ratio" value="16:9" spellcheck="false">
+    </div>
+    <div style="flex:1">
+      <label for="mode">Известно</label>
+      <select id="mode">
+        <option value="w">Ширина (px)</option>
+        <option value="h">Высота (px)</option>
+        <option value="a">Площадь (Mpx)</option>
+      </select>
+    </div>
+    <div style="width:140px">
+      <label for="known">Значение</label>
+      <input type="text" id="known" value="1920" spellcheck="false">
+    </div>
+  </div>
+
+  <div class="presets" id="presets"></div>
+
+  <div class="row">
+    <button id="go">Рассчитать</button>
+    <button id="swap" class="ghost" title="W ↔ H">⇄</button>
+    <button id="clear" class="ghost">Очистить</button>
+  </div>
+
+  <div class="canvas-wrap"><canvas id="cv" width="160" height="90"></canvas></div>
+
+  <div class="results" id="out">
+    <div class="result-item"><div class="lbl">Ширина</div><div class="val" id="oW">—</div></div>
+    <div class="result-item"><div class="lbl">Высота</div><div class="val" id="oH">—</div></div>
+    <div class="result-item"><div class="lbl">Площадь</div><div class="val" id="oA">—</div></div>
+    <div class="result-item"><div class="lbl">Сокращённое</div><div class="val" id="oR">—</div></div>
+  </div>
+  <div class="status" id="st"></div>
+</div>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const ratio=$('ratio'),mode=$('mode'),known=$('known'),st=$('st');
+const PRESETS=[['1:1','Квадрат'],['4:3','Классика'],['16:9','Широкий'],['16:10','Mac'],['21:9','Ультра'],['2:1','Ultra'],['3:4','Портрет'],['9:16','Stories'],['4:5','Instagram']];
+
+const pc=$('presets');
+PRESETS.forEach(([r,t])=>{
+  const b=document.createElement('button');
+  b.className='chip';b.textContent=r;b.title=t;
+  b.onclick=()=>{ratio.value=r;calc();};
+  pc.appendChild(b);
+});
+
+function gcd(a,b){while(b){[a,b]=[b,a%b];}return a;}
+function parseRatio(s){
+  const m=s.trim().match(/^(\d+(?:\.\d+)?)\s*[:/x×]\s*(\d+(?:\.\d+)?)$/i);
+  if(!m)return null;
+  const a=parseFloat(m[1]),b=parseFloat(m[2]);
+  if(!a||!b||a<=0||b<=0)return null;
+  return {a,b};
+}
+function simplify(a,b){
+  const ai=Math.round(a),bi=Math.round(b);
+  if(ai>0&&bi>0&&Math.abs(ai-a)<1e-9&&Math.abs(bi-b)<1e-9){
+    const g=gcd(ai,bi);
+    return (ai/g)+':'+(bi/g);
+  }
+  return a+':'+b;
+}
+function setSt(msg,ok){st.textContent=msg;st.className='status '+(ok?'ok':'err');}
+
+function calc(){
+  const r=parseRatio(ratio.value);
+  if(!r){setSt('Формат: 16:9 или 1.77 (число:число)',false);return false;}
+  const k=parseFloat(known.value);
+  if(!isFinite(k)||k<=0){setSt('Введите положительное число',false);return false;}
+  const {a,b}=r;
+  let w,h;
+  if(mode.value==='w'){w=k;h=k*b/a;}
+  else if(mode.value==='h'){h=k;w=k*a/b;}
+  else{const A=k*1e6;w=Math.sqrt(A*a/b);h=w*b/a;}
+  w=Math.round(w);h=Math.round(h);
+  if(w<1||h<1){setSt('Слишком мало',false);return false;}
+  $('oW').textContent=w+' px';
+  $('oH').textContent=h+' px';
+  $('oA').textContent=(w*h/1e6).toFixed(2)+' Mpx';
+  $('oR').textContent=simplify(a,b)+' ('+(a/b).toFixed(3)+')';
+  // preview
+  const cv=$('cv'),scale=200/Math.max(w,h);
+  cv.width=Math.max(2,Math.round(w*scale));
+  cv.height=Math.max(2,Math.round(h*scale));
+  setSt('OK — клик по значению = копировать',true);
+  return true;
+}
+
+$('go').onclick=calc;
+$('swap').onclick=()=>{mode.value=mode.value==='w'?'h':'w';calc();};
+$('clear').onclick=()=>{known.value='';['oW','oH','oA','oR'].forEach(i=>$(i).textContent='—');setSt('');};
+
+['oW','oH','oA','oR'].forEach(id=>{
+  $(id).onclick=()=>{
+    const v=$(id).textContent;
+    if(v==='—')return;
+    navigator.clipboard.writeText(v).then(()=>setSt('Скопировано: '+v,true));
+  };
+});
+
+[ratio,known].forEach(el=>el.addEventListener('keydown',e=>{if(e.key==='Enter')calc();}));
+mode.onchange=calc;
+calc();
+})();
+</script>
+</body>
+</html>
