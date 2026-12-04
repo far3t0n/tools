@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Emoji Pick — пикер эмодзи</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:860px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.search { width:100%; background:#12141a; border:1px solid #2c313c; border-radius:8px; padding:11px 14px; color:var(--fg); font-size:15px; outline:none; }
+.search:focus { border-color:var(--acc); }
+.count { font-size:12px; color:var(--mut); margin-top:8px; }
+.grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(52px, 1fr)); gap:4px; max-height:520px; overflow-y:auto; }
+.emo { font-size:26px; text-align:center; padding:6px 0; border-radius:8px; cursor:pointer; border:1px solid transparent; line-height:1.3; }
+.emo:hover { background:#232833; border-color:#2c313c; }
+.empty { text-align:center; color:var(--mut); padding:40px 0; font-size:14px; }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.out { font-size:20px; word-break:break-all; min-height:28px; padding:8px 0; }
+.out .none { color:var(--mut); font-size:13px; }
+.stats { font-size:12px; color:var(--mut); margin-top:6px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Emoji Pick</h1>
+  <p class="sub">Найди эмодзи, нажми — скопируется в буфер. Локально, без сети.</p>
+
+  <div class="card">
+    <input type="text" class="search" id="search" placeholder="Поиск: heart, cat, fire, smile…">
+    <div class="count" id="count"></div>
+  </div>
+
+  <div class="card">
+    <div class="grid" id="grid"></div>
+    <div class="empty" id="empty" style="display:none">Ничего не нашлось 🤷</div>
+  </div>
+
+  <div class="card">
+    <div class="plabel" style="font-size:12px;color:var(--mut);margin-bottom:6px">Выбрано</div>
+    <div class="out" id="out"><span class="none">Нажми на эмодзи выше</span></div>
+    <div class="stats" id="stats"></div>
+    <div class="row" style="margin-top:10px">
+      <button id="copy">Скопировать</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+
+<script>
+// Curated emoji set with English keywords for search.
+var SET = [
+  // Smileys
+  ['😀','grin smile happy'], ['😁','grin teeth smile'], ['😂','joy laugh cry'],
+  ['🤣','roll laugh'], ['😃','smile'], ['😄','grin'], ['😅','sweat smile'],
+  ['😆','laugh'], ['😉','wink'], ['😊','blush smile'], ['😇','angel halo'],
+  ['🙃','upside down'], ['🙂','slight smile'], ['🫠','melting face'],
+  ['😉','wink'], ['🤗','hug'], ['🤔','thinking'], ['🤭','cover mouth'],
+  ['🫢','peek eye'], ['🤫','shush quiet'], ['🤐','zipper mouth'],
+  ['🤨','raised eyebrow'], ['😐','neutral'], ['😑','meh'], ['😶','no mouth'],
+  ['😏','smirk'], ['😒','unamused'], ['🙄','eye roll'], ['😬','grimace'],
+  ['🤥','lie nose'], ['😌','relieved'], ['😔','pensive sad'], ['😪','sleepy'],
+  ['🤤','drool'], ['😴','sleep zzz'], ['🤗','hug'], ['🤩','star eyes'],
+  ['🥰','love eyes'], ['😍','heart eyes'], ['🤓','nerd glasses'],
+  ['😎','cool sunglasses'], ['🥸','disguise'], ['🤪','wild tongue'],
+  ['🥴','woozy dizzy'], ['😵','knocked out'], ['🤯','mind blown'],
+  ['🥳','party hat celebrate'], ['🥵','hot heat'], ['🥶','cold freeze'],
+  ['😷','mask sick'], ['🤒','thermometer fever'], ['🤕','head bandage'],
+  ['🤢','nauseated'], ['🤮','vomit'], ['🤧','sneeze'], ['😷','mask'],
+  ['🥱','yawn bored'], ['🤠','cowboy hat'], ['🫡','salute'],
+  ['🤡','clown'], ['👹','ogre monster'], ['👺','goblin'], ['👻','ghost'],
+  ['💀','skull death'], ['🤖','robot'], ['👽','alien'], ['👾','space invader'],
+  ['🎃','pumpkin halloween'],
+  // Gestures / hands
+  ['👍','thumbs up like yes'], ['👎','thumbs down no'], ['👌','ok perfect'],
+  ['🤌','pinched italian'], ['🤏','pinch small'], ['👆','point up'],
+  ['👇','point down'], ['👈','point left'], ['👉','point right'],
+  ['🫵','point at you'], ['👊','fist punch'], ['✊','raised fist'],
+  ['🤛','left fist'], ['🤜','right fist'], ['👏','clap'],
+  ['🙌','raise hands praise'], ['🫶','heart hands'], ['👐','open hands'],
+  ['🤲','palms up'], ['🤝','handshake deal'], ['🙏','pray thanks'],
+  ['✌️','victory peace'], ['🤞','crossed fingers luck'], ['🤟','rock on'],
+  ['🤘','horns devil'], ['🤙','shaka call'], ['👋','wave hello'],
+  ['🫱','right wave'], ['🫲','left wave'], ['💪','muscle strong'],
+  ['🦾','mechanical arm'], ['👀','eyes look'], ['👁️','eye'],
+  ['🫳','hand down'], ['🫴','hand up'],
+  // People / body
+  ['👶','baby'], ['🧒','child'], ['👦','boy'], ['👧','girl'],
+  ['🧑','person'], ['👨','man'], ['👩','woman'], ['🧓','older person'],
+  ['👴','old man'], ['👵','old woman'], ['🙍','person shrug'],
+  ['🙎','person gesture'], ['🙅','no person'], ['🙆','yes person'],
+  ['💁','tipping hand'], ['🙋','raised hand'], ['🧏','deaf person'],
+  ['🙇','bow thanks'], ['🦰','red hair'], ['🦱','curly hair'],
+  ['🦳','white hair'], ['🦲','bald'], ['👱','blonde'],
+  ['🤴','prince crown'], ['👸','princess'], ['👳','person turban'],
+  ['👲','person cap'], ['🧕','person hijab'], ['🤵','person tuxedo'],
+  ['👰','person veil bride'], ['🤰','pregnant'], ['🤱','nursing'],
+  ['👮','police officer'], ['🕵️','detective'], ['💂','guard'],
+  ['🥷','ninja'], ['👷','worker helmet'], ['💪','muscle'],
+  ['🫂','hug people'], ['👭','two women'], ['👫','couple'],
+  ['👬','two men'], ['💏','kiss'], ['💑','couple heart'],
+  ['👪','family'], ['🙍‍♂️','shrug man'],
+  // Animals / nature
+  ['🐶','dog'], ['🐱','cat'], ['🐭','mouse'], ['🐹','hamster'],
+  ['🐰','rabbit'], ['🦊','fox'], ['🐻','bear'], ['🐼','panda'],
+  ['🐨','koala'], ['🐯','tiger'], ['🦁','lion'], ['🐮','cow'],
+  ['🐷','pig'], ['🐸','frog'], ['🐵','monkey'], ['🙈','see no evil'],
+  ['🙉','hear no evil'], ['🙊','speak no evil'], ['🐒','monkey'],
+  ['🐔','chicken'], ['🐧','penguin'], ['🐦','bird'], ['🐤','baby bird'],
+  ['🦆','duck'], ['🦅','eagle'], ['🦉','owl'], ['🦇','bat'],
+  ['🐺','wolf'], ['🐗','boar'], ['🐴','horse'], ['🦄','unicorn'],
+  ['🐝','bee'], ['🐛','worm'], ['🦋','butterfly'], ['🐌','snail'],
+  ['🐞','ladybug'], ['🐜','ant'], ['🦟','mosquito'], ['🕷️','spider'],
+  ['🦂','scorpion'], ['🐢','turtle'], ['🐍','snake'], ['🦎','lizard'],
+  ['🐙','octopus'], ['🦑','squid'], ['🦐','shrimp'], ['🦞','lobster'],
+  ['🦀','crab'], ['🐡','pufferfish'], ['🐠','tropical fish'],
+  ['🐟','fish'], ['🐬','dolphin'], ['🐳','whale'], ['🐋','whale'],
+  ['🦈','shark'], ['🐊','crocodile'], ['🐅','leopard'], ['🐆','leopard'],
+  ['🦓','zebra'], ['🦍','gorilla'], ['🦛','hippo'], ['🐘','elephant'],
+  ['🦏','rhino'], ['🦒','giraffe'], ['🦏','rhino'], ['🐄','cow'],
+  ['🐃','ox'], ['🐂','ox'], ['🐪','camel hump'], ['🐫','camel two'],
+  ['🦙','llama'], ['🦘','kangaroo'], ['🐐','goat'], ['🐏','ram'],
+  ['🐑','sheep'], ['🦌','deer'], ['🐕','dog face'], ['🐩','poodle'],
+  ['🦮','guide dog'], ['🐈','cat face'], ['🐈‍⬛','black cat'],
+  ['🐓','rooster'], ['🦃','turkey'], ['🦚','peacock'], ['🦜','parrot'],
+  ['🦩','flamingo'], ['🕊️','dove peace'], ['🦢','swan'], ['🐇','rabbit face'],
+  ['🦝','raccoon'], ['🦨','raccoon'], ['🦡','badger'],
+  // Food
+  ['🍏','green apple'], ['🍎','apple'], ['🍐','pear'], ['🍊','orange'],
+  ['🍋','lemon'], ['🍌','banana'], ['🍉','watermelon'], ['🍇','grapes'],
+  ['🍓','strawberry'], ['🫐','blueberry'], ['🍒','cherries'], ['🍑','peach'],
+  ['🥭','mango'], ['🍍','pineapple'], ['🥥','coconut'], ['🥝','kiwi'],
+  ['🍅','tomato'], ['🫒','olive'], ['🥑','avocado'], ['🍆','eggplant'],
+  ['🥔','potato'], ['🥕','carrot'], ['🌽','corn'], ['🌶️','hot pepper'],
+  ['🫑','pepper'], ['🥒','cucumber'], ['🥬','leafy green'],
+  ['🥦','broccoli'], ['🧄','garlic'], ['🧅','onion'], ['🍄','mushroom'],
+  ['🥜','peanuts'], ['🍞','bread'], ['🥐','croissant'], ['🥖','baguette'],
+  ['🫓','flatbread'], ['🥨','pretzel'], ['🥯','bagel'], ['🥞','pancakes'],
+  ['🧇','waffle'], ['🧀','cheese'], ['🍖','meat bone'], ['🍗','drumstick'],
+  ['🥩','steak'], ['🥪','sandwich'], ['🌭','hotdog'], ['🍔','burger'],
+  ['🍟','fries'], ['🍕','pizza'], ['🌮','taco'], ['🌯','burrito'],
+  ['🫔','tamale'], ['🥘','paella'], ['🍝','spaghetti pasta'],
+  ['🍜','ramen'], ['🍲','stew'], ['🍛','curry rice'], ['🍣','sushi'],
+  ['🍱','bento'], ['🍤','tempura shrimp'], ['🍥','narutomaki'],
+  ['🍯','honey'], ['🍦','ice cream'], ['🍰','shortcake'], ['🎂','cake'],
+  ['🧁','cupcake'], ['🥮','mooncake'], ['🍪','cookie'], ['🍫','chocolate'],
+  ['🍿','popcorn'], ['🍩','donut'], ['🍪','cookie'], ['🍬','candy'],
+  ['🍭','lollipop'], ['🧂','salt'],
+  // Drinks
+  ['🥤','cup straw'], ['🧋','bubble tea'], ['🧃','juice box'],
+  ['🥛','glass milk'], ['☕','hot drink coffee'], ['🍵','teacup'],
+  ['🍶','sake'], ['🍺','beer'], ['🍻','beer clink'], ['🥂','cheers glasses'],
+  ['🍷','wine glass'], ['🍸','cocktail'], ['🍹','tropical drink'],
+  ['🍾','champagne'], ['🫙','jar'],
+  // Activities / objects
+  ['⚽','soccer ball'], ['🏀','basketball'], ['🏈','american football'],
+  ['⚾','baseball'], ['🥎','softball'], ['🎾','tennis'], ['🏐','volleyball'],
+  ['🏉','rugby'], ['🥏','flying disc'], ['🎱','billiards 8'],
+  ['🪀','yo-yo'], ['🏓','table tennis'], ['🏸','badminton'],
+  ['🥊','boxing glove'], ['🥋','martial arts'], ['🎽','running shirt'],
+  ['⛳','golf'], ['🪁','kite'], ['🏏','cricket'], ['🏑','field hockey'],
+  ['🏒','ice hockey'], ['🥅','goal net'], ['⛸️','skate'],
+  ['🎣','fishing'], ['🤿','diving'], ['🥽','goggles'], ['🎿','ski'],
+  ['🛷','sled'], ['🥌','curling'], ['🏆','trophy'], ['🏅','medal'],
+  ['🎖️','medal military'], ['🏵️','rosette'], ['🎗️','reminder ribbon'],
+  ['🎫','ticket'], ['🎟️','tickets'], ['🎽','shirt'],
+  ['🎪','circus tent'], ['🎭','performing arts'], ['🩰','ballet shoes'],
+  ['🎤','microphone'], ['🎧','headphone'], ['🎙️','studio mic'],
+  ['🎚️','level slider'], ['🎛️','knobs'], ['🎞️','film frames'],
+  ['📞','phone'], ['☎️','phone'], ['📟','pager'], ['📠','fax'],
+  ['📺','tv'], ['📻','radio'], ['🎬','clapper'], ['🎥','movie camera'],
+  ['🎦','film projector'], ['📽️','projector'], ['🎞️','film'],
+  ['📷','camera'], ['📸','camera flash'], ['📹','video camera'],
+  ['📼','vhs'], ['🔋','battery'], ['🔌','plug'], ['💡','light bulb'],
+  ['🔦','flashlight'], ['🏮','red paper lantern'], ['🪔','diya lamp'],
+  ['🕯️','candle'], ['💸','money wings'], ['💵','dollar bill'],
+  ['💴','yen bill'], ['💶','euro bill'], ['💷','pound bill'],
+  ['💰','money bag'], ['💳','credit card'], ['🧾','receipt'],
+  ['💸','money wing'], ['⚖️','balance scale'], ['🧲','magnet'],
+  ['🪕','banjo'], ['🎹','keyboard piano'], ['🥁','drum'],
+  ['🪘','long drum'], ['🎸','guitar'], ['🎺','trumpet'],
+  ['🎷','saxophone'], ['🪗','accordion'], ['🎯','dart target'],
+  ['🪃','boomerang'], ['🪀','yo-yo'], ['🧩','puzzle piece'],
+  ['♟️','chess pawn'], ['🪅','pinata'], ['🎮','video game'],
+  ['🕹️','joystick'], ['🎲','game die'], ['🧸','teddy bear'],
+  ['🪁','kite'], ['🎩','top hat'], ['🎓','graduation cap'],
+  ['👑','crown'], ['💍','ring'], ['💄','lipstick'], ['🧼','soap'],
+  ['🪥','toothbrush'], ['🧽','sponge'], ['🛒','shopping cart'],
+  ['🎁','gift present'], ['🎈','balloon'], ['🎉','party popper'],
+  ['🎊','confetti ball'], ['🎀','ribbon'], ['🪬','hamsa'],
+  ['✈️','airplane'], ['🚀','rocket'], ['🛸','flying saucer'],
+  ['🛶','canoe'], ['🚁','helicopter'], ['🛰️','satellite'],
+  ['🚕','taxi'], ['🚗','car'], ['🚙','suv'], ['🚌','bus'],
+  ['🏍️','motorcycle'], ['🚲','bicycle'], ['🛴','scooter'],
+  ['🚓','police car'], ['🚑','ambulance'], ['🚒','fire truck'],
+  ['🚚','truck'], ['🚛','articulated truck'], ['🚜','tractor'],
+  ['🛻','pickup truck'], ['🚈','tram'], ['🚊','metro'],
+  ['🚝','suspension cable car'], ['🚞','mountain railway'],
+  ['🚋','tram car'], ['🚉','station'], ['⛽','fuel pump'],
+  ['🗺️','world map'], ['🗽','statue liberty'], ['🗼','tokyo tower'],
+  ['🏰','castle'], ['🏯','japanese castle'], ['🏟️','stadium'],
+  ['🎡','ferris wheel'], ['🎢','roller coaster'], ['🎠','carousel horse'],
+  ['🛖','hut'], ['🏝️','desert island'], ['🏜️','desert'],
+  ['🌋','volcano'], ['⛰️','mountain'], ['🏔️','snow mountain'],
+  ['🗻','mount fuji'], ['🏕️','camping'], ['⛺','tent'],
+  ['🛖','hut'], ['🏠','house'], ['🏡','house garden'],
+  ['🏢','office building'], ['🏬','department store'],
+  ['🏣','post office'], ['🏦','bank'], ['🏨','hotel'],
+  ['🏪','convenience store'], ['🏫','school'], ['🏭','factory'],
+  ['🏛️','classical building'], ['⛪','church'], ['🕌','mosque'],
+  ['🕍','synagogue'], ['🛕','hindu temple'], ['⛩️','shinto shrine'],
+  ['🕋','kaaba'], ['⛲','fountain'], ['⛺','tent'], ['🌁','foggy'],
+  ['🌃','night city'], ['🌄','sunrise mountain'], ['🌅','sunrise'],
+  ['🌆','sunset city'], ['🌇','sunset'], ['🌉','night bridge'],
+  ['🎆','fireworks'], ['🎇','sparkler'],
+  // Symbols
+  ['❤️','heart love red'], ['🧡','orange heart'], ['💛','yellow heart'],
+  ['💚','green heart'], ['💙','blue heart'], ['💜','purple heart'],
+  ['🖤','black heart'], ['🤍','white heart'], ['💔','broken heart'],
+  ['❣️','heart exclamation'], ['💕','two hearts'], ['💞','revolving hearts'],
+  ['💓','beating heart'], ['💗','growing heart'], ['💖','sparkling heart'],
+  ['💘','heart arrow'], ['💝','heart ribbon'], ['❤️‍🔥','heart fire'],
+  ['❤️‍🩹','heart bandage'], ['💯','hundred perfect'], ['💢','anger mark'],
+  ['💥','collision boom'], ['💫','dizzy star'], ['💦','sweat droplets'],
+  ['💨','dash wind'], ['🕳️','hole'], ['💬','speech bubble'],
+  ['👁️‍🗨️','eye speech'], ['💭','thought bubble'], ['💤','zzz'],
+  ['🏧','atm sign'], ['🚶','walking'], ['👫','couple'],
+  ['⚡','high voltage lightning'], ['🔥','fire'], ['🌊','wave water'],
+  ['☀️','sun'], ['🌤️','sun cloud'], ['⛅','sun behind cloud'],
+  ['🌥️','cloud sun'], ['☁️','cloud'], ['🌦️','sun rain'],
+  ['🌧️','rain cloud'], ['⛈️','thunder rain'], ['🌩️','lightning cloud'],
+  ['🌨️','snow cloud'], ['❄️','snowflake'], ['☃️','snowman'],
+  ['⛄','snowman no snow'], ['🌬️','wind face'], ['💨','dash'],
+  ['🌫️','fog'], ['🌪️','tornado'], ['🌴','palm tree'], ['🌵','cactus'],
+  ['🌲','evergreen tree'], ['🌳','deciduous tree'], ['🌴','palm'],
+  ['🌱','seedling'], ['🌿','herb'], ['☘️','shamrock'], ['🍀','four leaf clover'],
+  ['🍁','maple leaf'], ['🍂','fallen leaf'], ['🍃','leaf flutter'],
+  ['🌾','rice ear'], ['💐','bouquet'], ['🌷','tulip'], ['🌹','rose'],
+  ['🌺','hibiscus'], ['🌸','cherry blossom'], ['🌼','blossom'],
+  ['🌻','sunflower'], ['🌼','blossom'], ['🎋','tanabata tree'],
+  ['🎍','pine decoration'], ['🎄','christmas tree'],
+  ['🎋','tanabata'], ['🪴','potted plant'], ['🪷','lotus'],
+  ['🍄','mushroom'],
+  // Flags / misc
+  ['🏁','checkered flag'], ['🚩','triangular flag'], ['🎌','crossed flags'],
+  ['🏴','black flag'], ['🏳️','white flag'], ['🏳️‍🌈','rainbow flag pride'],
+  ['🏴‍☃️','white flag snow'], ['🇫🇮','finland flag'], ['🇷🇺','russia flag'],
+  ['🇺🇸','usa flag'], ['🇬🇧','uk flag'], ['🇩🇪','germany flag'],
+  ['🇫🇷','france flag'], ['🇮🇹','italy flag'], ['🇪🇸','spain flag'],
+  ['🇯🇵','japan flag'], ['🇰🇷','korea flag'], ['🇨🇳','china flag'],
+  ['🇧🇷','brazil flag'], ['🇮🇳','india flag'],
+  ['☦️','orthodox cross'], ['☪️','star crescent'], ['🕉️','om'],
+  ['☮️','peace'], ['✝️','latin cross'], ['☯️','yin yang'],
+  ['🕉️','om'], ['📿','prayer beads'], ['⚛️','atomic symbol'],
+  ['🆔','id button'], ['⚕️','medical symbol'], ['💹','chart up'],
+  ['📈','chart up'], ['📉','chart down'], ['💲','heavy dollar'],
+  ['🧿','nazar amulet'],
+  // Misc symbols
+  ['✨','sparkles'], ['⭐','star'], ['🌟','glowing star'],
+  ['💫','dizzy'], ['🌠','shooting star'], ['🌌','milky way'],
+  ['🪐','ringed planet'], ['🌑','new moon'], ['🌒','waxing crescent'],
+  ['🌓','first quarter moon'], ['🌔','waxing gibbous'], ['🌕','full moon'],
+  ['🌖','waning gibbous'], ['🌗','last quarter moon'],
+  ['🌘','waning crescent'], ['🌙','crescent moon'], ['🌚','new moon face'],
+  ['🌛','first quarter moon face'], ['🌜','last quarter moon face'],
+  ['🌚','new moon face'], ['🌝','full moon face'], ['🪐','planet'],
+  ['🛰️','satellite'], ['🪐','planet ring'],
+  // Text / arrows
+  ['🔀','shuffle'], ['🔁','repeat'], ['🔂','repeat one'], ['🔃','clockwise'],
+  ['🔄','counterclockwise'], ['🔙','back'], ['🔚','end'], ['🔛','next'],
+  ['🔜','soon'], ['🔝','top'], ['▶️','play'], ['⏩','fast forward'],
+  ['⏭️','next track'], ['⏯️','play pause'], ['⏸️','pause'],
+  ['⏹️','stop'], ['⏺️','record'], ['⏏️','eject'], ['🎦','clapper'],
+  ['🔼','up small'], ['🔽','down small'], ['⏫','fast forward'],
+  ['⏬','fast reverse'], ['⤴️','arrow up right'], ['⤵️','arrow down right'],
+  ['↔️','left right arrow'], ['↕️','up down arrow'],
+  ['↖️','upper left arrow'], ['↗️','upper right arrow'], ['↘️','lower right'],
+  ['↙️','lower left arrow'], ['↔️','arrow left right'],
+  ['↩️','right hook'], ['↪️','left hook'], ['⬆️','up arrow'],
+  ['⬇️','down arrow'], ['⬅️','left arrow'], ['➡️','right arrow'],
+  ['✅','check mark yes'], ['☑️','ballot box check'], ['🔲','ballot box'],
+  ['🔳','white square button'], ['⭕','white circle'], ['✅','check'],
+  ['❌','cross multiply'], ['❎','cross mark'], ['➕','plus'],
+  ['➖','minus'], ['➗','divide'], ['✖️','multiply'], ['💲','dollar'],
+  ['🟰','heavy equals'], ['♾️','infinity'], ['💯','hundred'],
+  ['🔟','input symbol'], ['🔢','input number'], ['🔣','input latin'],
+  ['🔤','input katakana'], ['🔡','input latin caps'], ['⌨️','keyboard'],
+  ['🔅','low brightness'], ['🔆','high brightness'],
+  ['📶','antenna bars'], ['🔋','battery'], ['🔌','plug'], ['💻','laptop'],
+  ['🖥️','desktop computer'], ['🖨️','printer'], ['🖱️','mouse'],
+  ['⌨️','keyboard'], ['💽','minidisc'], ['💾','floppy disk'],
+  ['💿','cd'], ['📀','dvd'], ['📱','mobile phone'], ['📲','phone call'],
+  ['📷','camera'], ['📸','camera flash'], ['📹','video camera'],
+  ['📼','vhs tape'], ['📹','video'], ['🎥','movie camera'],
+  ['📞','telephone receiver'], ['☎️','telephone'], ['📟','pager'],
+  ['📠','fax machine'], ['📺','television'], ['📻','radio'],
+  ['🧮','abacus'], ['🧾','receipt'], ['🧾','receipt'],
+  // Locks / signs
+  ['🔒','lock'], ['🔓','open lock'], ['🔏','lock with pen'],
+  ['🔐','lock with key'], ['🗝️','old key'], ['🔑','key'],
+  ['🔨','hammer'], ['⛏️','pick'], ['⚒️','hammer pick'],
+  ['🛠️','hammer wrench'], ['⚙️','gear'], ['🧱','brick'],
+  ['⛓️','chains'], ['🧰','toolbox'], ['🧲','magnet'],
+  ['🪚','carpentry saw'], ['🔧','wrench'], ['🔩','nut bolt'],
+  ['🔨','hammer'], ['⚖️','balance'], ['🦯','white cane'],
+  ['🩲','briefs'], ['🩳','shorts'], ['🩱','one piece swimsuit'],
+  ['👚','woman clothes'], ['👛','purse'], ['👜','handbag'],
+  ['👝','school bag'], ['🎒','backpack'], ['👞','man shoe'],
+  ['👟','running shoe'], ['🥾','hiking boot'], ['🥿','flat shoe'],
+  ['👠','high heel'], ['👡','sandal'], ['👢','boot'],
+  ['👑','crown'], ['💍','ring'], ['🎩','top hat'], ['🎓','graduation cap'],
+  ['👒','woman hat'], ['🧢','cap'], ['⛑️','rescue helmet'],
+  ['🪖','military helmet'], ['👓','glasses'], ['🕶️','sunglasses'],
+  ['🥽','goggles'], ['🥼','lab coat'], ['🦺','safety vest'],
+  ['🩹','bandage'],
+  // Emotion / misc
+  ['🫀','anatomical heart'], ['🫁','lungs'], ['🦴','bone'], ['🧠','brain'],
+  ['👂','ear'], ['🦻','ear hearing aid'], ['👃','nose'], ['👁️','eye'],
+  ['👅','tongue'], ['👄','mouth'], ['🫀','heart anatomical'],
+  ['💉','syringe'], ['💊','pill'], ['🩸','drop of blood'],
+  ['🩹','adhesive bandage'], ['🩺','stethoscope'],
+  ['🧬','dna'], ['🧫','petri dish'], ['🧪','test tube'],
+  ['🔬','microscope'], ['🔭','telescope'], ['📡','satellite antenna'],
+  ['🚪','door'], ['🛗','elevator'], ['🪜','ladder'],
+  ['🪞','mirror'], ['🪟','window'], ['🛍️','shopping bags'],
+  ['🪑','chair'],
+];
+
+var $ = function(id){ return document.getElementById(id); };
+var statusEl = $('status');
+var selected = '';
+
+function status(msg, cls){ statusEl.textContent = msg; statusEl.className = 'status ' + (cls||''); }
+
+// Dedupe by emoji value
+var seen = {};
+var EMOJIS = [];
+SET.forEach(function(e){
+  var ch = e[0];
+  if(!seen[ch]){ seen[ch] = 1; EMOJIS.push({ ch: ch, kw: e[1].toLowerCase() }); }
+});
+
+function matches(q){
+  if(!q) return EMOJIS.length;
+  q = q.toLowerCase();
+  var terms = q.split(/\s+/);
+  return EMOJIS.filter(function(e){
+    for (var i=0;i<terms.length;i++){
+      if(e.kw.indexOf(terms[i]) === -1) return false;
+    }
+    return true;
+  }).length;
+}
+
+function render(){
+  var q = $('search').value.trim();
+  var terms = q ? q.toLowerCase().split(/\s+/) : [];
+  var grid = $('grid');
+  grid.innerHTML = '';
+  var n = 0;
+  EMOJIS.forEach(function(e){
+    if(terms.length){
+      var ok = true;
+      for (var i=0;i<terms.length;i++){ if(e.kw.indexOf(terms[i]) === -1){ ok = false; break; } }
+      if(!ok) return;
+    }
+    n++;
+    var d = document.createElement('div');
+    d.className = 'emo';
+    d.textContent = e.ch;
+    d.title = e.kw.split(' ').slice(0,3).join(', ');
+    d.addEventListener('click', function(){
+      selected += e.ch;
+      $('out').innerHTML = '';
+      $('out').textContent = selected;
+      $('stats').textContent = selected.length + ' символ(ов) в буфере';
+    });
+    grid.appendChild(d);
+  });
+  $('count').textContent = n + ' из ' + EMOJIS.length + (q ? ' по запросу "' + q + '"' : '');
+  $('empty').style.display = n ? 'none' : '';
+}
+
+$('search').addEventListener('input', render);
+
+$('copy').addEventListener('click', function(){
+  if(!selected){ status('Нечего копировать', 'bad'); return; }
+  var done = function(){ status('Скопировано: ' + selected.length + ' симв.', 'ok'); };
+  var fail = function(){ status('Не удалось скопировать', 'bad'); };
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(selected).then(done, function(){
+      // fallback
+      var ta = document.createElement('textarea');
+      ta.value = selected; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy') ? done() : fail(); } catch(e){ fail(); }
+      document.body.removeChild(ta);
+    });
+  } else {
+    var ta = document.createElement('textarea');
+    ta.value = selected; document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy') ? done() : fail(); } catch(e){ fail(); }
+    document.body.removeChild(ta);
+  }
+});
+
+$('clear').addEventListener('click', function(){
+  selected = '';
+  $('out').innerHTML = '<span class="none">Нажми на эмодзи выше</span>';
+  $('stats').textContent = '';
+  status(''); statusEl.className = 'status';
+});
+
+render();
+</script>
+</body>
+</html>
