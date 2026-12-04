@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Base64 URL — кодирование в base64url</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+textarea, input[type=text] { width:100%; min-height:90px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; }
+textarea:focus, input[type=text]:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+label { font-size:13px; color:var(--fg); display:flex; align-items:center; gap:6px; }
+pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; max-height:300px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; line-height:1.6; margin:0; white-space:pre-wrap; word-break:break-all; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+.seg { display:flex; gap:0; border:1px solid #2c313c; border-radius:8px; overflow:hidden; }
+.seg button { border:none; background:transparent; color:var(--mut); border-radius:0; padding:8px 14px; font-size:13px; }
+.seg button.on { background:var(--acc); color:#fff; }
+h3 { font-size:14px; color:var(--mut); margin:0 0 8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Base64 URL</h1>
+  <p class="sub">Кодирование/декодирование в base64url (без padding, safe для URL и query-параметров).</p>
+
+  <div class="card">
+    <h3>Вход</h3>
+    <textarea id="inp" placeholder="Текст, JSON, любой ввод…" spellcheck="false"></textarea>
+    <div class="row">
+      <div class="seg" id="seg">
+        <button data-mode="enc" class="on">Кодировать</button>
+        <button data-mode="dec">Декодировать</button>
+      </div>
+      <label><input type="checkbox" id="pad" checked> с padding (=)</label>
+    </div>
+    <div class="row">
+      <button class="ghost" id="copy" disabled>Копировать</button>
+      <button class="ghost" id="dl" disabled>Скачать .txt</button>
+      <button class="ghost" id="swap">Поменять местами</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between; margin:0">
+      <h3 style="margin:0">Результат</h3>
+      <div class="status" id="status"></div>
+    </div>
+    <pre id="out" style="margin-top:10px">—</pre>
+    <div class="stats" id="stats"></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const inp = $('inp'), out = $('out'), status = $('status'), stats = $('stats'), pad = $('pad');
+let mode = 'enc';
+let result = '';
+
+function b64urlEncode(str) {
+  const bytes = new TextEncoder().encode(str);
+  let bin = '';
+  bytes.forEach(b => bin += String.fromCharCode(b));
+  let b64 = btoa(bin);
+  b64 = b64.replace(/\+/g, '-').replace(/\//g, '_');
+  if (!pad.checked) b64 = b64.replace(/=+$/, '');
+  return b64;
+}
+
+function b64urlDecode(str) {
+  let s = str.trim().replace(/[^A-Za-z0-9\-_]/g, '');
+  s = s.replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  const b64 = s;
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+function render() {
+  const text = inp.value;
+  if (!text) {
+    out.textContent = '—';
+    stats.textContent = '';
+    status.textContent = '';
+    status.className = 'status';
+    $('copy').disabled = true;
+    $('dl').disabled = true;
+    result = '';
+    return;
+  }
+  if (mode === 'enc') {
+    result = b64urlEncode(text);
+    status.className = 'status ok';
+    status.textContent = '';
+    stats.textContent = result.length + ' символов (base64url)';
+  } else {
+    try {
+      result = b64urlDecode(text);
+      status.className = 'status ok';
+      status.textContent = '';
+      stats.textContent = result.length + ' символов';
+    } catch (e) {
+      out.textContent = '';
+      status.className = 'status bad';
+      status.textContent = 'Не удалось декодировать: не валидный base64url';
+      stats.textContent = '';
+      result = '';
+    }
+  }
+  if (result) out.textContent = result;
+  $('copy').disabled = !result;
+  $('dl').disabled = !result;
+}
+
+$('seg').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-mode]');
+  if (!btn) return;
+  mode = btn.dataset.mode;
+  $('seg').querySelectorAll('button').forEach(b => b.classList.remove('on'));
+  btn.classList.add('on');
+  render();
+});
+pad.addEventListener('change', render);
+inp.addEventListener('input', render);
+$('copy').addEventListener('click', () => {
+  navigator.clipboard.writeText(result).then(() => {
+    status.className = 'status ok';
+    status.textContent = 'Скопировано';
+  });
+});
+$('dl').addEventListener('click', () => {
+  const blob = new Blob([result], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'base64url.txt';
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+$('swap').addEventListener('click', () => {
+  inp.value = result;
+  mode = mode === 'enc' ? 'dec' : 'enc';
+  $('seg').querySelectorAll('button').forEach(b => b.classList.remove('on'));
+  $('seg').querySelector('button[data-mode="' + mode + '"]').classList.add('on');
+  render();
+});
+$('clear').addEventListener('click', () => {
+  inp.value = '';
+  render();
+});
+
+render();
+</script>
+</body>
+</html>
