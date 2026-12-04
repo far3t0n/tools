@@ -32,8 +32,7 @@ pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:1
 </style>
 </head>
 <body>
-    <h1><a href="../">← tools</a></h1>
-<div class="wrap">
+    <div class="wrap">
   <h1>Num Range</h1>
   <p class="sub">Числовая последовательность: от A до B с шагом. Вывод — список (каждая строка), CSV, через запятую или через пробел. Дробные числа, отрицательные, шаг в обе стороны.</p>
 
@@ -133,5 +132,6 @@ $('clear').addEventListener('click', () => { ['a','b','s'].forEach(id=>$(id).val
 ['a','b','s'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key==='Enter') gen(); }));
 gen();
 </script>
+    <script src="../tools-nav.js"></script>
 </body>
 </html>

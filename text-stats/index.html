@@ -30,8 +30,7 @@ button:active { transform:translateY(1px); }
 </style>
 </head>
 <body>
-    <h1><a href="../">← tools</a></h1>
-<div class="wrap">
+    <div class="wrap">
   <h1>Статистика текста</h1>
   <p class="sub">Слова, символы, предложения, абзацы, частые слова</p>
 
@@ -93,5 +92,6 @@ $('calc').addEventListener('click', () => render(analyze($('text').value)));
 $('clear').addEventListener('click', () => { $('text').value = ''; $('grid').innerHTML = ''; $('top').innerHTML = '<div class="empty">Нет данных</div>'; $('text').focus(); });
 render(analyze(''));
 </script>
+    <script src="../tools-nav.js"></script>
 </body>
 </html>

@@ -52,8 +52,7 @@ button:disabled { opacity:0.45; cursor:default; }
 </style>
 </head>
 <body>
-    <h1><a href="../">← tools</a></h1>
-<div class="wrap">
+    <div class="wrap">
   <h1>MD Preview</h1>
   <p class="sub">Markdown → HTML. Живое превью, экспорт HTML / копирование.</p>
 
@@ -325,7 +324,8 @@ button:disabled { opacity:0.45; cursor:default; }
   });
 
   document.getElementById('btnDl').addEventListener('click', function(){
-    var doc = '<!DOCTYPE html>\n<html lang="ru">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1.0">\n<title>Markdown</title>\n<style>body{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;line-height:1.65;color:#222}pre{background:#f5f5f5;padding:14px;border-radius:8px;overflow:auto}code{background:#f0f0f0;padding:1px 5px;border-radius:4px;font-size:0.9em}pre code{background:none;padding:0}blockquote{border-left:3px solid #5b8cff;margin:12px 0;padding:4px 14px;color:#555;background:#f8f9fb}table{border-collapse:collapse}th,td{border:1px solid #ddd;padding:7px 11px}th{background:#f5f5f5}img{max-width:100%}a{color:#5b8cff}</style>\n</head>\n<body>\n' + currentHtml + '\n</body>\n</html>';
+    var doc = '<!DOCTYPE html>\n<html lang="ru">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1.0">\n<title>Markdown</title>\n<style>body{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;line-height:1.65;color:#222}pre{background:#f5f5f5;padding:14px;border-radius:8px;overflow:auto}code{background:#f0f0f0;padding:1px 5px;border-radius:4px;font-size:0.9em}pre code{background:none;padding:0}blockquote{border-left:3px solid #5b8cff;margin:12px 0;padding:4px 14px;color:#555;background:#f8f9fb}table{border-collapse:collapse}th,td{border:1px solid #ddd;padding:7px 11px}th{background:#f5f5f5}img{max-width:100%}a{color:#5b8cff}</style>\n</head>\n<body>\n' + currentHtml + '\n    <script src="../tools-nav.js"></script>
+</body>\n</html>';
     var blob = new Blob([doc], {type:'text/html'});
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);

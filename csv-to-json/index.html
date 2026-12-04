@@ -35,8 +35,7 @@ pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:1
 </style>
 </head>
 <body>
-    <h1><a href="../">← tools</a></h1>
-<div class="wrap">
+    <div class="wrap">
   <h1>CSV → JSON</h1>
   <p class="sub">Конвертер CSV в JSON. Файл или вставка, опции, превью, копировать, скачать.</p>
 
@@ -218,5 +217,6 @@ $('clear').addEventListener('click', () => {
 /* re-run on option change if there is input */
 ['delim','types','header'].forEach(id => $(id).addEventListener('change', () => { if ($('csv').value.trim()) convert(); }));
 </script>
+    <script src="../tools-nav.js"></script>
 </body>
 </html>

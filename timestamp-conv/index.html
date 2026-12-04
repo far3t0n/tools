@@ -32,8 +32,7 @@ td { font-family:ui-monospace,Menlo,Consolas,monospace; }
 </style>
 </head>
 <body>
-    <h1><a href="../">← tools</a></h1>
-<div class="wrap">
+    <div class="wrap">
   <h1>Timestamp Converter</h1>
   <p class="sub">Unix timestamp ↔ дата. Время, ISO, ISO-8601, выбор часового пояса, «текущее время». Одна строка — один результат.</p>
 
@@ -169,5 +168,6 @@ $('tz').addEventListener('change', () => { if ($('inp').value.trim()) convert();
 $('ms').addEventListener('change', () => { if ($('inp').value.trim()) convert(); });
 $('inp').addEventListener('keydown', e => { if (e.key === 'Enter') convert(); });
 </script>
+    <script src="../tools-nav.js"></script>
 </body>
 </html>

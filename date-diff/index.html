@@ -30,8 +30,7 @@ pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:1
 </style>
 </head>
 <body>
-    <h1><a href="../">← tools</a></h1>
-<div class="wrap">
+    <div class="wrap">
   <h1>Date Diff</h1>
   <p class="sub">Разница между двумя датами: дни/недели/месяцы/годы. Unix, ISO, дата-время. Направление — от A к B.</p>
 
@@ -185,5 +184,6 @@ $('mode').addEventListener('change', calc);
 $('abs').addEventListener('change', calc);
 ['a','b'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') calc(); }));
 </script>
+    <script src="../tools-nav.js"></script>
 </body>
 </html>
