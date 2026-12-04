@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Конвертер углов</title>
+<style>
+:root{--bg:#0f1115;--panel:#181b22;--accent:#4f8cff;--text:#e8eaf0;--muted:#8b91a0;--line:#2a2f3a;--ok:#3fb96b;--err:#e5484d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:24px 16px 48px}
+.wrap{max-width:760px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+p.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+input,textarea{width:100%;background:#0d0f13;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:12px;font:13px/1.6 ui-monospace,Menlo,Consolas,monospace;resize:vertical}
+input:focus,textarea:focus{outline:none;border-color:var(--accent)}
+.seg{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.seg button{background:transparent;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:8px 12px;font:inherit;cursor:pointer}
+.seg button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px 16px;font:inherit;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+button.ghost:hover{border-color:var(--accent);filter:none}
+.out{background:#0d0f13;border:1px solid var(--line);border-radius:8px;padding:12px;font:13px/1.7 ui-monospace,Menlo,Consolas,monospace;white-space:pre;overflow-x:auto;min-height:44px}
+.out .err{color:var(--err)}
+.out .ok{color:var(--ok)}
+.stats{display:flex;gap:14px;flex-wrap:wrap;margin-top:10px}
+.stat{background:#0d0f13;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13px}
+.stat b{color:var(--accent)}
+.copy-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ok);color:#fff;padding:8px 18px;border-radius:20px;opacity:0;transition:all .25s;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
+.checks{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.checks label{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Конвертер углов</h1>
+  <p class="sub">Градусы ↔ радианы ↔ грады (гонт) + sin/cos/tan. Одна строчка = один угол. 0 deps.</p>
+
+  <div class="card">
+    <label>Угол (число + единица: deg/град, rad/рад, gr/го/градус-гонт; без буквы = градусы)</label>
+    <textarea id="in" rows="5" placeholder="90 deg&#10;3.14159 rad&#10;100 gr&#10;45"></textarea>
+    <p class="hint">«90» = 90°. Радианы: π/2 ≈ 1.5708. Грады: 400 gr = 360° = 2π rad.</p>
+    <div class="checks">
+      <label><input type="checkbox" id="c-sin" checked> sin</label>
+      <label><input type="checkbox" id="c-cos" checked> cos</label>
+      <label><input type="checkbox" id="c-tan" checked> tan</label>
+      <label><input type="checkbox" id="c-deg"> круг (0–360°)</label>
+    </div>
+    <div class="copy-row">
+      <button id="conv">Перевести</button>
+      <button id="clear" class="ghost">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>Результат</label>
+    <div class="out" id="out">—</div>
+    <div class="copy-row">
+      <button id="copy">Копировать</button>
+      <button id="dl" class="ghost">Скачать .txt</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast">Скопировано</div>
+<script>
+const $=id=>document.getElementById(id);
+const toastEl=$('toast');let toastT;
+function toast(msg){toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('show'),1500);}
+function copy(text,msg){
+  const done=()=>toast(msg||'Скопировано');
+  const fail=()=>toast('Не удалось скопировать');
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done,fail);}
+  else{
+    const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy')?done():fail();}catch(e){fail();}
+    document.body.removeChild(ta);
+  }
+}
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+const D2R=Math.PI/180, R2D=180/Math.PI, G2R=Math.PI/200;
+function fmt(n,prec=6){
+  if(!isFinite(n))return n>0?'∞':(n<0?'-∞':'∞');
+  // round to prec significant-ish decimal places
+  let s=(Math.round(n*Math.pow(10,prec))/Math.pow(10,prec)).toString();
+  return s;
+}
+
+function parseAngle(str){
+  const t=str.trim();
+  if(!t)return null;
+  const m=t.match(/^(-?\d+(?:[.,]\d+)?)(?:\s*(deg|degrees?|градус?|град|°|rad|радиан?|ра|gr|gon|го|г))?$/i);
+  if(!m)return null;
+  const n=parseFloat(m[1].replace(',','.'));
+  if(isNaN(n))return null;
+  let unit='deg';
+  if(m[2]){
+    const u=m[2].toLowerCase();
+    if(u==='rad'||u==='радиан'||u==='радиана'||u==='ра')unit='rad';
+    else if(u==='gr'||u==='gon'||u==='го'||u==='г')unit='gr';
+  }
+  let rad;
+  if(unit==='rad')rad=n;
+  else if(unit==='gr')rad=n*G2R;
+  else rad=n*D2R;
+  return {text:t,rad};
+}
+
+let lastText='';
+
+function conv(){
+  const raw=$('in').value;
+  const out=$('out');
+  if(!raw.trim()){out.textContent='—';lastText='';return;}
+  const showSin=$('c-sin').checked,showCos=$('c-cos').checked,showTan=$('c-tan').checked,wrap=$('c-deg').checked;
+  const lines=raw.split(/\r?\n/).filter(l=>l.trim());
+  const rows=[];const bad=[];
+  for(const ln of lines){
+    const p=parseAngle(ln);
+    if(!p){bad.push(ln.trim());continue;}
+    let deg=p.rad*R2D, gr=p.rad*200;
+    if(wrap){
+      deg=((deg%360)+360)%360;
+      gr=((gr%400)+400)%400;
+    }
+    const sin=Math.sin(p.rad),cos=Math.cos(p.rad),tan=Math.tan(p.rad);
+    let row=p.text+' → '+fmt(deg)+'° = '+fmt(p.rad)+' rad = '+fmt(gr)+' gr';
+    const trigs=[];
+    if(showSin)trigs.push('sin='+fmt(sin));
+    if(showCos)trigs.push('cos='+fmt(cos));
+    if(showTan)trigs.push(Math.abs(tan)>1e9?'tan=∞ (не определён)':'tan='+fmt(tan));
+    if(trigs.length)row+='  ['+trigs.join(', ')+']';
+    rows.push(row);
+  }
+  let html='';
+  if(rows.length)html+=rows.map(r=>'<div class="ok">'+esc(r)+'</div>').join('\n');
+  if(bad.length)html+=(html?'\n':'')+'<div class="err">Не распознано: '+bad.map(esc).join(', ')+'</div>';
+  if(!rows.length&&!bad.length)html='—';
+  out.innerHTML=html;
+  lastText=rows.join('\n');
+}
+
+$('in').addEventListener('input',conv);
+$('conv').addEventListener('click',conv);
+['c-sin','c-cos','c-tan','c-deg'].forEach(id=>$(id).addEventListener('change',conv));
+$('clear').addEventListener('click',()=>{$('in').value='';out.textContent='—';lastText='';});
+$('copy').addEventListener('click',()=>{if(!lastText){toast('Нечего копировать');return;}copy(lastText);});
+$('dl').addEventListener('click',()=>{
+  if(!lastText){toast('Нечего скачивать');return;}
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([lastText],{type:'text/plain'}));
+  a.download='angles.txt';a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+});
+conv();
+</script>
+</body>
+</html>
