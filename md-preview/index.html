@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MD Preview — Markdown → HTML</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:1080px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.layout { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+@media (max-width:800px){ .layout { grid-template-columns:1fr; } }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; }
+.card h2 { font-size:14px; margin:0 0 10px; color:var(--mut); font-weight:600; }
+textarea { width:100%; min-height:420px; resize:vertical; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:13px; font-family:ui-monospace,Menlo,Consolas,monospace; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+button:disabled { opacity:0.45; cursor:default; }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+.stats { font-size:12px; color:var(--mut); margin-top:8px; }
+.md { font-size:14px; line-height:1.65; }
+.md h1 { font-size:22px; border-bottom:1px solid #2c313c; padding-bottom:6px; }
+.md h2 { font-size:19px; }
+.md h3 { font-size:16px; }
+.md h4,.md h5,.md h6 { font-size:14px; }
+.md p { margin:10px 0; }
+.md ul,.md ol { padding-left:24px; margin:10px 0; }
+.md li { margin:4px 0; }
+.md code { background:#12141a; border:1px solid #2c313c; border-radius:4px; padding:1px 5px; font-size:12.5px; font-family:ui-monospace,Menlo,Consolas,monospace; color:#c8d3ff; }
+.md pre { background:#12141a; border:1px solid #262a33; border-radius:8px; padding:14px; overflow:auto; margin:12px 0; }
+.md pre code { border:none; padding:0; background:none; color:#c8d3ff; }
+.md blockquote { border-left:3px solid var(--acc); margin:12px 0; padding:4px 14px; color:var(--mut); background:#151820; border-radius:0 6px 6px 0; }
+.md blockquote p { margin:4px 0; }
+.md a { color:var(--acc); text-decoration:none; }
+.md a:hover { text-decoration:underline; }
+.md img { max-width:100%; border-radius:6px; }
+.md hr { border:none; border-top:1px solid #2c313c; margin:16px 0; }
+.md table { border-collapse:collapse; margin:12px 0; width:100%; }
+.md th,.md td { border:1px solid #2c313c; padding:7px 11px; font-size:13px; text-align:left; }
+.md th { background:#151820; font-weight:600; }
+.md del { color:var(--mut); }
+.md .task { list-style:none; margin-left:-20px; }
+.md .task input { margin-right:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>MD Preview</h1>
+  <p class="sub">Markdown → HTML. Живое превью, экспорт HTML / копирование.</p>
+
+  <div class="row">
+    <button id="btnHtml">Показать HTML</button>
+    <button id="btnCopyHtml" class="ghost">Копировать HTML</button>
+    <button id="btnDl" class="ghost">Скачать .html</button>
+    <button id="btnClear" class="ghost">Очистить</button>
+    <span class="stats" id="stats"></span>
+  </div>
+
+  <div class="layout">
+    <div class="card">
+      <h2>Markdown</h2>
+      <textarea id="inp" spellcheck="false">## Заголовок
+
+Простой **Markdown**-превьюер: *курсив*, ~~зачёркнутый~~, `код`.
+
+- пункт 1
+- пункт 2
+  - вложенный
+
+1. один
+2. два
+
+> цитата
+
+```
+код в блоке
+```
+
+| a | b |
+|---|---|
+| 1 | 2 |
+
+[ссылка](https://example.com)
+
+- [x] сделано
+- [ ] не сделано
+
+---
+
+`инлайн` и **жирный**.</textarea>
+    </div>
+    <div class="card">
+      <h2 id="outLabel">Превью</h2>
+      <div class="md" id="out"></div>
+      <div class="status" id="st"></div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  'use strict';
+  var inp = document.getElementById('inp'),
+      out = document.getElementById('out'),
+      st = document.getElementById('st'),
+      stats = document.getElementById('stats'),
+      outLabel = document.getElementById('outLabel');
+  var currentHtml = '';
+
+  function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+  // Inline: code spans first (protect), then images, links, bold, italic, strike, autolinks
+  function inline(s){
+    var codes = [];
+    s = s.replace(/`([^`]+)`/g, function(m,c){ codes.push(c); return '\u0000' + (codes.length-1) + '\u0000'; });
+    s = esc(s);
+    s = s.replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, function(m,alt,src,t){
+      return '<img src="'+src+'" alt="'+alt+'"'+(t?' title="'+t+'"':'')+'>';
+    });
+    s = s.replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/g, function(m,txt,href,t){
+      return '<a href="'+href+'"'+(t?' title="'+t+'"':'')+' target="_blank" rel="noopener">'+txt+'</a>';
+    });
+    s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, function(m,p,url){
+      return p+'<a href="'+url+'" target="_blank" rel="noopener">'+url+'</a>';
+    });
+    s = s.replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>');
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    s = s.replace(/(^|[^*])\*([^*\s][^*]*)\*/g, '$1<em>$2</em>');
+    s = s.replace(/(^|[^_])_([^_\s][^_]*)_/g, '$1<em>$2</em>');
+    s = s.replace(/~~([^~]+)~~/g, '<del>$1</del>');
+    s = s.replace(/\u0000(\d+)\u0000/g, function(m,i){ return '<code>'+codes[+i]+'</code>'; });
+    return s;
+  }
+
+  function renderList(lines, start){
+    var i = start;
+    var firstInd = lines[i].match(/^(\s*)/)[1].length;
+    var firstOrdered = /^\s*\d+\.\s/.test(lines[i]);
+    var items = [];
+
+    while (i < lines.length){
+      var l = lines[i];
+      if (/^\s*$/.test(l)){
+        var j = i+1;
+        while (j < lines.length && /^\s*$/.test(lines[j])) j++;
+        if (j < lines.length){
+          var indJ = lines[j].match(/^(\s*)/)[1].length;
+          if (indJ > firstInd){ i = j; continue; }
+          if (indJ >= firstInd && /^(\s*)([-*+]|\d+\.)\s+/.test(lines[j])){ i = j; continue; }
+        }
+        break;
+      }
+      var mItem = l.match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
+      if (!mItem) break;
+      var ind = mItem[1].length;
+      if (ind < firstInd) break;
+      if (ind === firstInd){
+        items.push({text: mItem[3], nested: null});
+        i++;
+        var sub = [];
+        while (i < lines.length){
+          var l2 = lines[i];
+          if (/^\s*$/.test(l2)) break;
+          var ind2 = l2.match(/^(\s*)/)[1].length;
+          if (ind2 <= firstInd) break;
+          sub.push(l2); i++;
+        }
+        if (sub.length){
+          var isSubList = /^(\s*)([-*+]|\d+\.)\s+/.test(sub[0]);
+          items[items.length-1].nested = isSubList ? renderList(sub, 0).html : sub.join('\n');
+        }
+      } else {
+        items[items.length-1].text += ' ' + l.trim();
+        i++;
+      }
+    }
+    var tag = firstOrdered ? 'ol' : 'ul';
+    var listHtml = '<'+tag+'>';
+    items.forEach(function(it){
+      var mTask = it.text.match(/^\[( |x|X)\]\s+(.*)$/);
+      if (mTask){
+        var checked = mTask[1].toLowerCase() === 'x';
+        listHtml += '<li class="task"><input type="checkbox" disabled'+(checked?' checked':'')+'>'+inline(mTask[2])+'</li>';
+      } else {
+        var inner = inline(it.text);
+        if (it.nested) inner += '\n' + (typeof it.nested === 'string' ? (it.nested.charAt(0) === '<' ? it.nested : '<p>'+inline(it.nested)+'</p>') : it.nested);
+        listHtml += '<li>'+inner+'</li>';
+      }
+    });
+    listHtml += '</'+tag+'>';
+    return {html: listHtml, next: i};
+  }
+
+  function render(src){
+    var lines = src.replace(/\r\n?/g,'\n').split('\n');
+    var html = [], i = 0, para = [];
+
+    function flushPara(){
+      if (para.length) html.push('<p>'+inline(para.join(' '))+'</p>');
+      para = [];
+    }
+
+    while (i < lines.length){
+      var l = lines[i];
+
+      // fenced code
+      if (/^\s*```/.test(l)){
+        flushPara();
+        var buf = []; i++;
+        while (i < lines.length && !/^\s*```\s*$/.test(lines[i])){ buf.push(lines[i]); i++; }
+        i++;
+        html.push('<pre><code>'+esc(buf.join('\n'))+'</code></pre>');
+        continue;
+      }
+
+      // blank
+      if (/^\s*$/.test(l)){ flushPara(); i++; continue; }
+
+      // heading
+      var mH = l.match(/^(#{1,6})\s+(.*)$/);
+      if (mH){
+        flushPara();
+        var lvl = mH[1].length;
+        html.push('<h'+lvl+'>'+inline(mH[2].replace(/\s+#+\s*$/,''))+'</h'+lvl+'>');
+        i++; continue;
+      }
+
+      // hr
+      if (/^(-{3,}|\*{3,}|_{3,})\s*$/.test(l)){
+        flushPara(); html.push('<hr>'); i++; continue;
+      }
+
+      // blockquote
+      if (/^\s*>/.test(l)){
+        flushPara();
+        var q = [];
+        while (i < lines.length && /^\s*>/.test(lines[i])){ q.push(lines[i].replace(/^\s*>\s?/,'')); i++; }
+        html.push('<blockquote>'+render(q.join('\n'))+'</blockquote>');
+        continue;
+      }
+
+      // table
+      if (/^\s*\|/.test(l) && i+1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i+1])){
+        flushPara();
+        var rows = [];
+        while (i < lines.length && /^\s*\|/.test(lines[i])){ rows.push(lines[i]); i++; }
+        var cells = rows.map(function(r){
+          return r.replace(/^\s*\|/,'').replace(/\|\s*$/,'').split('|').map(function(c){ return c.trim(); });
+        });
+        var t = '<table><thead><tr>';
+        cells[0].forEach(function(c){ t += '<th>'+inline(c)+'</th>'; });
+        t += '</tr></thead><tbody>';
+        for (var r=1; r<cells.length; r++){
+          t += '<tr>';
+          cells[r].forEach(function(c){ t += '<td>'+inline(c)+'</td>'; });
+          t += '</tr>';
+        }
+        t += '</tbody></table>';
+        html.push(t); continue;
+      }
+
+      // list
+      if (/^\s*[-*+]\s+/.test(l) || /^\s*\d+\.\s+/.test(l)){
+        flushPara();
+        var res = renderList(lines, i);
+        html.push(res.html);
+        i = res.next;
+        continue;
+      }
+
+      // raw html line (escaped for safety)
+      if (/^\s*<\w/.test(l)){
+        flushPara(); para.push(l); i++; continue;
+      }
+
+      // paragraph
+      para.push(l.trim());
+      i++;
+    }
+    flushPara();
+    return html.join('\n');
+  }
+
+  function update(){
+    var src = inp.value;
+    var t0 = performance.now();
+    var wasHtml = outLabel.textContent === 'HTML';
+    currentHtml = render(src);
+    if (!wasHtml) out.innerHTML = currentHtml;
+    var ms = (performance.now() - t0).toFixed(1);
+    var wc = src.trim() ? src.trim().split(/\s+/).length : 0;
+    stats.textContent = wc + ' слов · ' + src.length + ' симв · ' + ms + ' мс';
+    st.textContent = '';
+  }
+
+  document.getElementById('btnHtml').addEventListener('click', function(){
+    var isHtml = outLabel.textContent === 'HTML';
+    if (isHtml){
+      outLabel.textContent = 'Превью';
+      out.innerHTML = currentHtml;
+      this.textContent = 'Показать HTML';
+      st.className = 'status'; st.textContent = '';
+    } else {
+      outLabel.textContent = 'HTML';
+      out.textContent = esc(currentHtml);
+      this.textContent = 'Показать превью';
+      st.className = 'status ok'; st.textContent = 'HTML: ' + currentHtml.length + ' симв';
+    }
+  });
+
+  document.getElementById('btnCopyHtml').addEventListener('click', function(){
+    navigator.clipboard.writeText(currentHtml).then(function(){
+      st.className = 'status ok'; st.textContent = 'HTML скопирован';
+    }).catch(function(){
+      st.className = 'status bad'; st.textContent = 'Не удалось скопировать';
+    });
+  });
+
+  document.getElementById('btnDl').addEventListener('click', function(){
+    var doc = '<!DOCTYPE html>\n<html lang="ru">\n<head>\n<meta charset="UTF-8">\n<meta name="viewport" content="width=device-width, initial-scale=1.0">\n<title>Markdown</title>\n<style>body{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;padding:0 20px;line-height:1.65;color:#222}pre{background:#f5f5f5;padding:14px;border-radius:8px;overflow:auto}code{background:#f0f0f0;padding:1px 5px;border-radius:4px;font-size:0.9em}pre code{background:none;padding:0}blockquote{border-left:3px solid #5b8cff;margin:12px 0;padding:4px 14px;color:#555;background:#f8f9fb}table{border-collapse:collapse}th,td{border:1px solid #ddd;padding:7px 11px}th{background:#f5f5f5}img{max-width:100%}a{color:#5b8cff}</style>\n</head>\n<body>\n' + currentHtml + '\n</body>\n</html>';
+    var blob = new Blob([doc], {type:'text/html'});
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'page.html';
+    a.click();
+    URL.revokeObjectURL(a.href);
+    st.className = 'status ok'; st.textContent = 'Скачано: page.html';
+  });
+
+  document.getElementById('btnClear').addEventListener('click', function(){
+    inp.value = '';
+    update();
+    st.className = 'status'; st.textContent = 'Очищено';
+  });
+
+  inp.addEventListener('input', update);
+  update();
+})();
+</script>
+</body>
+</html>
