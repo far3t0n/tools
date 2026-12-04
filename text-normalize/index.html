@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Text Normalize — нормализация текста</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#e05555; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:720px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+label { font-size:12px; color:var(--mut); display:block; margin-bottom:6px; }
+textarea { width:100%; background:#12141a; border:1px solid #2c313c; color:var(--fg); border-radius:8px; padding:12px; font-size:14px; font-family:ui-monospace,Menlo,Consolas,monospace; min-height:120px; resize:vertical; line-height:1.5; }
+textarea:focus { outline:none; border-color:var(--acc); }
+.opts { display:flex; flex-wrap:wrap; gap:10px; margin-top:12px; }
+.opt { display:flex; align-items:center; gap:6px; font-size:13px; cursor:pointer; user-select:none; }
+.opt input { accent-color:var(--acc); width:15px; height:15px; cursor:pointer; }
+.btns { display:flex; gap:10px; margin-top:14px; flex-wrap:wrap; }
+button { background:var(--acc); border:none; color:#fff; border-radius:8px; padding:9px 16px; font-size:14px; cursor:pointer; }
+button.ghost { background:transparent; border:1px solid #2c313c; color:var(--fg); }
+button:active { transform:translateY(1px); }
+.status { font-size:12px; padding:6px 0; min-height:22px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+footer { margin-top:18px; color:var(--mut); font-size:12px; }
+footer a { color:var(--acc); text-decoration:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Text Normalize</h1>
+  <p class="sub">Очистка текста: zero-width, кавычки-«лапки», NBSP, NFKC и прочее. Выбери что применять, нажми «Нормализовать».</p>
+
+  <div class="card">
+    <label for="src">Исходный текст</label>
+    <textarea id="src" placeholder="Вставь текст с кавычками, скрытыми символами, NBSP…"></textarea>
+
+    <div class="opts">
+      <label class="opt"><input type="checkbox" id="o-zw" checked> Zero-width (U+200B, U+FEFF…)</label>
+      <label class="opt"><input type="checkbox" id="o-curly" checked> Кавычки-лапки → прямые</label>
+      <label class="opt"><input type="checkbox" id="o-nbsp" checked> NBSP → пробел</label>
+      <label class="opt"><input type="checkbox" id="o-nfkc"> NFKC-нормализация</label>
+      <label class="opt"><input type="checkbox" id="o-crlf" checked> CRLF → LF</label>
+      <label class="opt"><input type="checkbox" id="o-trim" checked> Trim по строкам</label>
+    </div>
+
+    <div class="btns">
+      <button id="norm">Нормализовать</button>
+      <button class="ghost" id="copy">Копировать</button>
+      <button class="ghost" id="dl">Скачать .txt</button>
+      <button class="ghost" id="clear">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label for="out">Результат</label>
+    <textarea id="out" readonly placeholder="Здесь появится нормализованный текст"></textarea>
+  </div>
+
+  <div class="status" id="st"></div>
+  <footer><a href="../">← все тулзы</a></footer>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const src = $('src'), out = $('out'), st = $('st');
+
+function setStatus(msg, kind) {
+  st.textContent = msg;
+  st.className = 'status' + (kind ? ' ' + kind : '');
+}
+
+const ZERO_WIDTH = /[\u200B\u200C\u200D\u2060\uFEFF\u034F\u180E]/g;
+const CURLY = {
+  '\u2018':'\'' , '\u2019':'\'' , '\u201A':'\'' ,
+  '\u201C':'"' , '\u201D':'"' , '\u201E':'"' , '\u201F':'"' ,
+  '\u2039':'<' , '\u203A':'>' , '\u00AB':'«' , '\u00BB':'»' ,
+  '\u2022':'•'
+};
+function curlyReplace(s) {
+  return s.replace(/[\u2018\u2019\u201A\u201C\u201D\u201E\u201F\u2039\u203A\u00AB\u00BB\u2022]/g, ch => CURLY[ch]);
+}
+
+function normalize(text) {
+  let changes = 0;
+  const count = (a, b) => {
+    if (a !== b) { changes++; return b; }
+    return a;
+  };
+  if ($('o-crlf').checked) text = count(text, text.replace(/\r\n/g, '\n'));
+  if ($('o-zw').checked)   text = count(text, text.replace(ZERO_WIDTH, ''));
+  if ($('o-curly').checked) text = count(text, curlyReplace(text));
+  if ($('o-nbsp').checked)  text = count(text, text.replace(/\u00A0/g, ' ').replace(/\u2007/g, ' ').replace(/\u202F/g, ' '));
+  if ($('o-nfkc').checked)  text = count(text, text.normalize('NFKC'));
+  if ($('o-trim').checked)  text = count(text, text.replace(/[ \t]+\n/g, '\n').replace(/\n[ \t]+/g, '\n'));
+  return { text, changes };
+}
+
+$('norm').addEventListener('click', () => {
+  const raw = src.value;
+  if (!raw) { setStatus('Вставь текст', 'bad'); return; }
+  const { text, changes } = normalize(raw);
+  out.value = text;
+  if (changes === 0) {
+    setStatus('✓ Текст уже чистый — изменений не потребовалось', 'ok');
+  } else {
+    setStatus('✓ Применено изменений: ' + changes, 'ok');
+  }
+});
+
+function doCopy(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(text).then(() => true, () => fallbackCopy(text));
+  }
+  return Promise.resolve(fallbackCopy(text));
+}
+function fallbackCopy(text) {
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch {}
+  document.body.removeChild(ta);
+  return ok;
+}
+$('copy').addEventListener('click', () => {
+  if (!out.value) { setStatus('Сначала нажми «Нормализовать»', 'bad'); return; }
+  doCopy(out.value).then(ok => setStatus(ok ? 'Скопировано (' + out.value.length + ' симв.)' : 'Не удалось скопировать', ok ? 'ok' : 'bad'));
+});
+
+$('dl').addEventListener('click', () => {
+  if (!out.value) { setStatus('Сначала нажми «Нормализовать»', 'bad'); return; }
+  const blob = new Blob([out.value], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'normalized.txt';
+  document.body.appendChild(a); a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  setStatus('Скачан normalized.txt', 'ok');
+});
+
+$('clear').addEventListener('click', () => {
+  src.value = ''; out.value = '';
+  setStatus('');
+});
+</script>
+</body>
+</html>
