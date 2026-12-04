@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Base64 Image — image ↔ base64 data URI</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --err:#ff5b6e; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; padding:24px 16px; }
+.wrap { max-width:900px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 18px; }
+a.back { color:var(--acc); font-size:13px; text-decoration:none; }
+a.back:hover { text-decoration:underline; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:16px; margin-bottom:14px; }
+.drop { border:2px dashed #333947; border-radius:12px; padding:28px; text-align:center; cursor:pointer; transition:border-color .15s; font-size:14px; color:var(--mut); }
+.drop:hover, .drop.drag { border-color:var(--acc); color:var(--fg); }
+.row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-top:12px; }
+button { background:var(--acc); border:none; color:#fff; padding:8px 14px; border-radius:8px; font-size:13px; cursor:pointer; }
+button:hover { filter:brightness(1.15); }
+button.sec { background:#262a33; color:var(--fg); }
+button.sec:hover { background:#333947; }
+textarea, input[type=text] { width:100%; background:#0d0f13; color:var(--fg); border:1px solid #262a33; border-radius:8px; padding:10px; font-size:12px; font-family:ui-monospace,monospace; }
+textarea { min-height:120px; resize:vertical; }
+.preview { margin-top:12px; text-align:center; }
+.preview img { max-width:100%; max-height:300px; border-radius:8px; border:1px solid #262a33; }
+.meta { color:var(--mut); font-size:12px; margin-top:8px; word-break:break-all; }
+.stat { font-size:12px; margin-top:10px; }
+.stat.ok { color:var(--ok); }
+.stat.err { color:var(--err); }
+.hidden { display:none; }
+label { font-size:13px; color:var(--mut); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="../">← все тулзы</a>
+  <h1>Base64 Image</h1>
+  <p class="sub">Изображение → base64 data URI и обратно (вставить в CSS/HTML).</p>
+
+  <div class="card">
+    <div class="drop" id="drop">Перетащи изображение сюда или <b>выбери файл</b><input type="file" id="file" accept="image/*" class="hidden"></div>
+    <div class="preview" id="imgPreview"><img id="prevImg" alt=""></div>
+    <div class="meta" id="meta"></div>
+    <div class="row">
+      <button id="toBase64">→ Base64</button>
+      <button class="sec" id="copyB64" disabled>Копировать</button>
+      <button class="sec" id="clear" disabled>Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>Base64 data URI</label>
+    <textarea id="b64" placeholder="data:image/png;base64,iVBORw0KGgo..."></textarea>
+    <div class="row">
+      <button id="fromBase64">← Из Base64</button>
+      <button class="sec" id="copyImg" disabled>Копировать картинку (clipboard)</button>
+      <button class="sec" id="dl" disabled>Скачать</button>
+    </div>
+    <div class="stat" id="stat"></div>
+  </div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const fileIn = $('file'), drop = $('drop'), prevImg = $('prevImg'), meta = $('meta'),
+      b64 = $('b64'), stat = $('stat');
+let fileDataUrl = null, fileBlob = null, fileName = '';
+
+function setStat(msg, ok) {
+  stat.textContent = msg;
+  stat.className = 'stat ' + (ok === false ? 'err' : ok ? 'ok' : '');
+}
+
+function loadFile(f) {
+  if (!f || !f.type.startsWith('image/')) { setStat('Нужен файл изображения', false); return; }
+  fileBlob = f; fileName = f.name;
+  const r = new FileReader();
+  r.onload = () => {
+    fileDataUrl = r.result;
+    prevImg.src = fileDataUrl;
+    prevImg.style.display = '';
+    meta.textContent = `${f.name} · ${f.type} · ${(f.size/1024).toFixed(1)} КБ`;
+    $('copyB64').disabled = false; $('clear').disabled = false;
+    setStat('Файл загружен — нажми «→ Base64»', true);
+  };
+  r.readAsDataURL(f);
+}
+
+fileIn.addEventListener('change', () => loadFile(fileIn.files[0]));
+drop.addEventListener('click', () => fileIn.click());
+['dragover','dragenter'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add('drag'); }));
+['dragleave','drop'].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.remove('drag'); }));
+drop.addEventListener('drop', ev => { if (ev.dataTransfer.files[0]) loadFile(ev.dataTransfer.files[0]); });
+
+$('toBase64').onclick = () => {
+  if (!fileDataUrl) { setStat('Сначала загрузи изображение', false); return; }
+  b64.value = fileDataUrl;
+  setStat(`Готово: ${(fileDataUrl.length/1024).toFixed(1)} КБ base64`, true);
+  $('copyImg').disabled = false;
+};
+
+$('fromBase64').onclick = () => {
+  const v = b64.value.trim();
+  if (!v) { setStat('Вставь base64 data URI', false); return; }
+  if (!v.startsWith('data:')) { setStat('Ожидалось data:... (с префиксом MIME)', false); return; }
+  const m = v.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.*)$/s);
+  if (!m) { setStat('Не распарсился: нужен формат data:image/...;base64,...', false); return; }
+  try {
+    prevImg.src = v;
+    prevImg.style.display = '';
+    meta.textContent = `${m[1]} · ${v.length.toLocaleString()} символов base64`;
+    fileDataUrl = v; fileBlob = null;
+    $('copyB64').disabled = false; $('clear').disabled = false;
+    setStat('Изображение из base64 загружено', true);
+  } catch (e) { setStat('Ошибка декодирования: ' + e.message, false); }
+};
+
+function copyText(t) {
+  return navigator.clipboard.writeText(t).then(() => 'Скопировано в буфер', e => 'Ошибка: ' + e.message);
+}
+$('copyB64').onclick = () => { if (!b64.value) return; setStat(copyText(b64.value), true); };
+$('copyImg').onclick = async () => {
+  if (!fileDataUrl) return;
+  try {
+    const blob = await (await fetch(fileDataUrl)).blob();
+    await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
+    setStat('Картинка скопирована в буфер', true);
+  } catch (e) { setStat('Clipboard: ' + e.message, false); }
+};
+$('dl').onclick = () => {
+  const v = b64.value.trim();
+  if (!v.startsWith('data:image/')) return;
+  const a = document.createElement('a');
+  a.href = v;
+  a.download = (fileName && !fileBlob ? fileName : 'image') || 'image';
+  a.click();
+  setStat('Скачивание...', true);
+};
+$('clear').onclick = () => {
+  fileDataUrl = null; fileBlob = null; fileName = '';
+  fileIn.value = ''; b64.value = '';
+  prevImg.style.display = 'none'; meta.textContent = '';
+  $('copyB64').disabled = $('copyImg').disabled = $('dl').disabled = $('clear').disabled = true;
+  setStat('Очищено');
+};
+</script>
+</body>
+</html>
