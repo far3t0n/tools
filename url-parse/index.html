@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>URL Parse — разобрать URL</title>
+<style>
+:root { --bg:#0f1115; --card:#1a1d24; --fg:#e6e8ee; --mut:#8a8f9c; --acc:#5b8cff; --ok:#3ecf8e; --bad:#ff5c77; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--fg); font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; min-height:100vh; padding:24px 16px; }
+.wrap { max-width:760px; margin:0 auto; }
+h1 { font-size:22px; margin:0 0 4px; }
+.sub { color:var(--mut); font-size:13px; margin:0 0 20px; }
+.card { background:var(--card); border:1px solid #262a33; border-radius:12px; padding:18px; margin-bottom:14px; }
+input[type=text] { width:100%; padding:12px; background:#11141a; border:1px solid #262a33; border-radius:8px; color:var(--fg); font-size:14px; font-family:inherit; }
+input[type=text]:focus { outline:none; border-color:var(--acc); }
+.btns { display:flex; gap:8px; margin-top:12px; flex-wrap:wrap; }
+button { padding:8px 14px; background:var(--acc); border:none; border-radius:8px; color:#fff; font-size:13px; cursor:pointer; font-family:inherit; }
+button:hover { opacity:.85; }
+button.sec { background:#262a33; color:var(--fg); }
+table { width:100%; border-collapse:collapse; margin-top:14px; }
+th, td { text-align:left; padding:9px 10px; border-bottom:1px solid #262a33; font-size:13px; vertical-align:top; }
+th { color:var(--mut); font-weight:500; width:120px; white-space:nowrap; }
+td { font-family:ui-monospace,Menlo,Consolas,monospace; word-break:break-all; }
+td .key { color:var(--acc); }
+.empty { color:var(--mut); font-size:13px; font-style:italic; }
+.status { font-size:12px; margin-top:10px; min-height:18px; }
+.status.ok { color:var(--ok); }
+.status.bad { color:var(--bad); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>URL Parse</h1>
+  <p class="sub">Разобрать URL: protocol, host, port, path, query, hash. Query-параметры — отдельной таблицей. Live.</p>
+  <div class="card">
+    <input type="text" id="in" placeholder="https://user:pass@example.com:8080/path/to/page?foo=bar&baz=1#section">
+    <div class="btns">
+      <button class="sec" onclick="copyParts()">Копировать</button>
+      <button class="sec" onclick="document.getElementById('in').value='';parse();">Clear</button>
+    </div>
+    <div id="parts"></div>
+    <div class="status" id="status"></div>
+  </div>
+</div>
+<script>
+let lastCopy='';
+function esc(s){ const d=document.createElement('div'); d.textContent=s; return d.innerHTML; }
+function parse(){
+  const raw=document.getElementById('in').value.trim();
+  const parts=document.getElementById('parts');
+  const st=document.getElementById('status');
+  if(!raw){ parts.innerHTML=''; lastCopy=''; st.textContent=''; st.className='status'; return; }
+  let u;
+  try { u=new URL(raw); } catch(e){ st.textContent='Не удалось разобрать: '+e.message; st.className='status bad'; parts.innerHTML=''; lastCopy=''; return; }
+  st.textContent=''; st.className='status';
+  const rows=[
+    ['protocol', u.protocol||'—'],
+    ['host', u.host||'—'],
+    ['hostname', u.hostname||'—'],
+    ['port', u.port||'— (default)'],
+    ['username', u.username||'—'],
+    ['password', u.password? '•••••• (hidden)':'—'],
+    ['pathname', u.pathname||'—'],
+    ['search', u.search||'—'],
+    ['hash', u.hash||'—'],
+    ['origin', u.origin||'—'],
+    ['href', u.href]
+  ];
+  let html='<table>'+rows.map(([k,v])=>'<tr><th>'+k+'</th><td>'+esc(v)+'</td></tr>').join('')+'</table>';
+  // query params table
+  const params=[...u.searchParams];
+  if(params.length){
+    html+='<div style="margin-top:16px;font-size:13px;color:var(--mut)">Query-параметры ('+params.length+')</div><table>';
+    html+=params.map(([k,v])=>'<tr><th class="key" style="color:var(--acc)">'+esc(k)+'</th><td>'+esc(v)+'</td></tr>').join('');
+    html+='</table>';
+  }
+  parts.innerHTML=html;
+  lastCopy=rows.map(([k,v])=>k+': '+v).join('\n') + (params.length? '\n\nQuery params:\n'+params.map(([k,v])=>k+'='+v).join('\n'):'');
+}
+function copyParts(){
+  if(!lastCopy) return;
+  navigator.clipboard.writeText(lastCopy).then(()=>{ const s=document.getElementById('status'); s.textContent='Скопировано'; s.className='status ok'; setTimeout(()=>{ if(s.textContent==='Скопировано'){ s.textContent=''; s.className='status'; } },1500); });
+}
+document.getElementById('in').addEventListener('input',parse);
+parse();
+</script>
+</body>
+</html>
