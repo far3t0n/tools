@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cron Explain — cron → человек</title>
+<style>
+:root{--bg:#0f1117;--card:#1a1d27;--border:#2a2d3a;--text:#e4e4e7;--muted:#9ca3af;--accent:#6366f1;--green:#22c55e;--red:#ef4444}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:2rem 1rem}
+a{color:var(--accent);text-decoration:none}
+h1{font-size:1.4rem;margin:0 0 .5rem}
+.sub{color:var(--muted);font-size:.85rem;margin-bottom:1.5rem}
+.card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.25rem;width:100%;max-width:640px;margin-bottom:1rem}
+label{font-size:.8rem;color:var(--muted);display:block;margin-bottom:.4rem}
+input[type=text]{width:100%;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:.5rem .7rem;font-family:monospace;font-size:.9rem}
+input:focus{outline:none;border-color:var(--accent)}
+button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:.55rem 1.1rem;font-size:.9rem;cursor:pointer;font-weight:600}
+button:hover{opacity:.85}
+button.ghost{background:transparent;border:1px solid var(--border);color:var(--text)}
+.presets{display:flex;gap:.5rem;flex-wrap:wrap;margin:.5rem 0 .75rem}
+.chip{background:var(--bg);border:1px solid var(--border);border-radius:99px;padding:.35rem .8rem;font-size:.8rem;cursor:pointer;color:var(--text)}
+.chip:hover{border-color:var(--accent)}
+.row{display:flex;gap:.75rem;margin:.75rem 0;flex-wrap:wrap}
+.explain{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:.8rem 1rem;font-size:.95rem;line-height:1.5;margin:.75rem 0}
+.explain b{color:var(--accent)}
+table{width:100%;border-collapse:collapse;font-size:.85rem;margin:.5rem 0}
+th,td{padding:.4rem .6rem;text-align:left;border-bottom:1px solid var(--border)}
+th{color:var(--muted);font-weight:500}
+td:first-child{font-family:monospace;color:var(--accent)}
+.status{font-size:.8rem;margin-top:.5rem;min-height:1.2em}
+.status.ok{color:var(--green)}
+.status.err{color:var(--red)}
+</style>
+</head>
+<body>
+<a href="/" style="margin-bottom:.5rem;font-size:.8rem">← Tools</a>
+<h1>Cron Explain</h1>
+<p class="sub">Cron-выражение → что делает + когда сработает в первый раз</p>
+
+<div class="card">
+  <label for="expr">Cron (5 полей: мин час день месяц неделя)</label>
+  <input type="text" id="expr" value="*/15 9-18 * * 1-5" spellcheck="false">
+  <div class="presets" id="presets"></div>
+  <div class="row">
+    <button id="go">Разобрать</button>
+    <button id="clear" class="ghost">Очистить</button>
+  </div>
+  <div class="explain" id="ex" style="display:none"></div>
+  <div id="tblWrap" style="display:none">
+    <table id="tbl"></table>
+  </div>
+  <div class="status" id="st"></div>
+</div>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const expr=$('expr'),st=$('st');
+
+const PRESETS=[
+  ['* * * * *','каждую минуту'],
+  ['0 * * * *','каждый час (00)'],
+  ['*/15 9-18 * * 1-5','15-мин шаги, раб. дни'],
+  ['0 0 1 * *','1-е число, 00:00'],
+  ['30 2 * * 0','воскресенье 02:30'],
+  ['0 12 * * 5','пятница 12:00']
+];
+const pc=$('presets');
+PRESETS.forEach(([e,t])=>{
+  const b=document.createElement('button');
+  b.className='chip';b.textContent=t;b.title=e;
+  b.onclick=()=>{expr.value=e;calc();};
+  pc.appendChild(b);
+});
+
+const MON=['янв','фев','мар','апр','май','июн','июл','авг','сен','окт','ноя','дек'];
+const MON_FULL=['января','февраля','марта','апреля','мая','июня','июля','августа','сентября','октября','ноября','декабря'];
+const DOW=['вс','пн','вт','ср','чт','пт','сб'];
+const DOW_FULL=['воскресенье','понедельник','вторник','среда','четверг','пятница','суббота'];
+
+function setSt(msg,ok){st.textContent=msg;st.className='status '+(ok?'ok':'err');}
+
+// --- parser ---
+function parseField(s,min,max,names){
+  // returns {type:'any'|'list', parts:[...]} each part: {type:'value'|'range'|'step', ...}
+  if(s==='*')return {any:true,parts:[]};
+  const parts=[];
+  for(const tok of s.split(',')){
+    const t=tok.trim();
+    if(!t)throw new Error('пустой элемент в: '+s);
+    let m;
+    if(m=t.match(/^\*\/(\d+)$/)){
+      const step=+m[1];
+      if(step<1)throw new Error('шаг 0');
+      parts.push({kind:'step',from:min,to:max,step});
+    } else if(m=t.match(/^(\d+)-(\d+)\/(\d+)$/)){
+      const a=+m[1],b=+m[2],step=+m[3];
+      if(step<1)throw new Error('шаг 0');
+      if(a>b)throw new Error('диапазон заднаём: '+tok);
+      if(a<min||b>max)throw new Error('вне диапазона: '+tok);
+      parts.push({kind:'step',from:a,to:b,step});
+    } else if(m=t.match(/^(\d+)-(\d+)$/)){
+      const a=+m[1],b=+m[2];
+      if(a>b)throw new Error('диапазон заднаём: '+tok);
+      if(a<min||b>max)throw new Error('вне диапазона: '+tok);
+      parts.push({kind:'range',from:a,to:b});
+    } else if(m=t.match(/^\d+$/)){
+      const v=+t;
+      if(v<min||v>max)throw new Error('вне диапазона ('+min+'-'+max+'): '+tok);
+      parts.push({kind:'value',v});
+    } else throw new Error('не понял: '+tok);
+  }
+  return {any:false,parts};
+}
+function fieldValues(f,lo,hi){
+  const vals=[];
+  if(f.any){for(let i=lo;i<=hi;i++)vals.push(i);return vals;}
+  for(const p of f.parts){
+    if(p.kind==='value')vals.push(p.v);
+    else for(let v=p.from;v<=p.to;v+=(p.step||1))vals.push(v);
+  }
+  return vals;
+}
+
+function calc(){
+  const raw=expr.value.trim();
+  const f=raw.split(/\s+/);
+  if(f.length!==5){setSt('Нужно ровно 5 полей (мин час день месяц неделя)',false);hide();return false;}
+  let fm,fh,fd,fmo,fdo;
+  try{
+    fm=parseField(f[0],0,59,null);
+    fh=parseField(f[1],0,23,null);
+    fd=parseField(f[2],1,31,null);
+    fmo=parseField(f[3],1,12,null);
+    fdo=parseField(f[4],0,7,null);
+    if(f[4].includes('7'))fdo.parts=fdo.parts.map(p=>p.kind==='value'&&p.v===7?{kind:'value',v:0}:(p.kind==='range'?(p.from===0||p.to===7?{kind:'range',from:Math.max(p.from,1),to:p.to===7?6:p.to}:{...p}):p));
+  }catch(e){setSt(e.message,false);hide();return false;}
+  hide();
+  const vmin=fieldValues(fm,0,59),hmin=fieldValues(fh,0,23),dd=fieldValues(fd,1,31),mm=fieldValues(fmo,1,12),ww=fieldValues(fdo,0,7);
+  const w07=ww.includes(7)?[...ww.filter(v=>v!==7),0]:ww;
+  const dowAny=(f[4]==='*'),domAny=(f[2]==='*');
+
+
+  // --- human description ---
+  function descField(field,vals,unit){
+    if(field.any)return 'каждый '+unit;
+    if(vals.length===12&&field.parts.every(p=>p.kind!=='step')&&unit==='минута')return 'каждую минуту';
+    if(vals.length===24)return 'каждый час';
+    const s=vals.join(', ');
+    return 'в '+s;
+  }
+  let lines=[];
+  const wset=ww.length===7?[0,1,2,3,4,5,6]:w07;
+  const dowNames=wset.length===7?'любой день недели':DOW_FULL.filter(n=>wset.includes(DOW_FULL.indexOf(n))).join(', ');
+  const domDesc=dd.length===31?'любая дата':'день '+(dd.length>4?'с '+dd[0]+' по '+dd[dd.length-1]:dd.join(', '))+' месяца';
+  const monDesc=mm.length===12?'каждый месяц':MON_FULL.filter((_,i)=>mm.includes(i)).join(', ');
+  let hLine, mLine;
+  if(hmin.length===24)hLine='каждый час';
+  else if(hmin.length===1)hLine='в '+String(hmin[0]).padStart(2,'0')+':00';
+  else hLine='в часы '+hmin.map(h=>String(h).padStart(2,'0')+':00').join(', ');
+  if(vmin.length===60)mLine='в каждую минуту';
+  else if(vmin.length===1)mLine='в минуте '+String(vmin[0]).padStart(2,'0');
+  else mLine='в минутах '+vmin.map(m=>String(m).padStart(2,'0')).join(', ');
+
+  const showDom=domAny?'':(domDesc+', '), showDow=dowAny?'':(dowNames+', ');
+  const when=showDom+showDow+monDesc+', '+hLine.toLowerCase()+', '+mLine;
+  lines.push('<b>Когда:</b> '+when);
+  if(!dowAny&&!domAny)lines.push('<b>⚠</b> День месяца и день недели заданы одновременно — сработает, если <b>любой</b> из них совпадёт (стандарт cron).');
+
+  const ex=$('ex');
+  ex.style.display='block';
+  ex.innerHTML=lines.join('<br>');
+
+  // --- next 5 runs (local time) ---
+  const now=new Date();
+  let cur=new Date(now.getFullYear(),now.getMonth(),now.getDate(),now.getHours()+1,0,0,0);
+  const rows=[];
+  let guard=0;
+  while(rows.length<5&&guard++<366*24*60){
+    if(mm.includes(cur.getMonth()+1)){
+      const domOk=dd.includes(cur.getDate());
+      const dowOk=w07.includes(cur.getDay());
+      const dayOk=(domAny&&dowAny)?true:(domAny?dowOk:(dowAny?domOk:(domOk||dowOk)));
+      if(dayOk){
+        if(hmin.includes(cur.getHours())){
+          for(const m of vmin){
+            const d=new Date(cur);d.setMinutes(m);
+            if(d>now&&d.getDate()===cur.getDate()){rows.push(d);if(rows.length>=5)break;}
+          }
+        }
+      }
+    }
+    cur=new Date(cur.getTime()+3600e3);
+    if(rows.length>=5)break;
+  }
+  const tbl=$('tbl');
+  let html='<tr><th>#</th><th>Дата и время (локально)</th></tr>';
+  rows.forEach((d,i)=>{
+    html+='<tr><td>'+(i+1)+'</td><td>'+d.getDate()+' '+MON[d.getMonth()]+' '+d.getFullYear()+', '+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')+'</td></tr>';
+  });
+  if(!rows.length)html+='<tr><td colspan="2">Не нашлось ближайших 5 за 1 год</td></tr>';
+  tbl.innerHTML=html;
+  $('tblWrap').style.display=rows.length?'block':'none';
+  setSt(rows.length?'OK — следующие 5 запусков ниже':'Не нашли запуски в ближайшие 30 дней',true);
+  return true;
+}
+function hide(){$('ex').style.display='none';$('tblWrap').style.display='none';}
+
+$('go').onclick=calc;
+$('clear').onclick=()=>{expr.value='';hide();setSt('');};
+expr.addEventListener('keydown',e=>{if(e.key==='Enter')calc();});
+calc();
+})();
+</script>
+</body>
+</html>
