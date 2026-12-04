@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Частотность слов</title>
+<style>
+:root{--bg:#0f1115;--panel:#181b22;--accent:#4f8cff;--text:#e8eaf0;--muted:#8b91a0;--line:#2a2f3a;--ok:#3fb96b;--err:#e5484d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;padding:24px 16px 48px}
+.wrap{max-width:720px;margin:0 auto}
+h1{font-size:22px;margin:0 0 4px}
+p.sub{color:var(--muted);margin:0 0 20px;font-size:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+textarea{width:100%;background:#0d0f13;border:1px solid var(--line);color:var(--text);border-radius:8px;padding:12px;font:14px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;resize:vertical}
+textarea:focus{outline:none;border-color:var(--accent)}
+.opts{display:flex;gap:14px;flex-wrap:wrap;margin:12px 0;align-items:center}
+.opt{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.opt input{accent-color:var(--accent);width:16px;height:16px}
+.opt label{margin:0;cursor:pointer}
+input[type=number]{width:70px;background:#0d0f13;border:1px solid var(--line);color:var(--text);border-radius:6px;padding:6px 8px;font:13px ui-monospace,Menlo,Consolas,monospace}
+input[type=number]:focus{outline:none;border-color:var(--accent)}
+button{background:var(--accent);color:#fff;border:none;border-radius:8px;padding:10px 16px;font:inherit;cursor:pointer}
+button:hover{filter:brightness(1.1)}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+button.ghost:hover{border-color:var(--accent);filter:none}
+.copy-row{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.table-wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:8px 10px;text-align:left;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.04em;cursor:pointer;user-select:none;white-space:nowrap}
+th:hover{color:var(--text)}
+th .arr{font-size:10px;margin-left:3px}
+td.num{text-align:right;font-family:ui-monospace,Menlo,Consolas,monospace}
+td.word{font-weight:500}
+.bar-cell{width:100%;min-width:120px}
+.bar{height:8px;border-radius:4px;background:var(--accent);opacity:.75;min-width:2px}
+tr:hover td{background:rgba(79,140,255,.06)}
+.stats{display:flex;gap:14px;flex-wrap:wrap;margin-top:12px}
+.stat{background:#0d0f13;border:1px solid var(--line);border-radius:8px;padding:8px 12px;font-size:13px}
+.stat b{color:var(--accent)}
+.empty{color:var(--muted);text-align:center;padding:24px;font-size:14px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%) translateY(20px);background:var(--ok);color:#fff;padding:8px 18px;border-radius:20px;opacity:0;transition:all .25s;pointer-events:none}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.hint{font-size:12px;color:var(--muted);margin-top:6px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Частотность слов</h1>
+  <p class="sub">Вставь текст → получи список слов по частоте. Одна задача: посчитать, как часто каждое слово встречается. 0 deps.</p>
+
+  <div class="card">
+    <label>Текст</label>
+    <textarea id="in" rows="8" placeholder="Вставь текст сюда…"></textarea>
+    <div class="opts">
+      <div class="opt"><input type="checkbox" id="lower" checked><label for="lower">Нижний регистр</label></div>
+      <div class="opt"><input type="checkbox" id="noPunct" checked><label for="noPunct">Без пунктуации</label></div>
+      <div class="opt"><input type="checkbox" id="noNum" checked><label for="noNum">Без цифр</label></div>
+      <div class="opt"><label>Топ-N</label><input type="number" id="topN" value="20" min="1" max="500"></div>
+      <div class="opt"><label>Мин. длина</label><input type="number" id="minLen" value="1" min="0" max="20"></div>
+    </div>
+    <div class="copy-row">
+      <button id="run">Посчитать</button>
+      <button id="clear" class="ghost">Очистить</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <label>Результат <span id="sortHint" style="color:var(--muted);font-size:12px">(клик по заголовку — сортировка)</span></label>
+    <div class="table-wrap" id="out"><div class="empty">Вставь текст и нажми «Посчитать»</div></div>
+    <div class="stats" id="stats"></div>
+    <div class="copy-row">
+      <button id="copy">Копировать (CSV)</button>
+      <button id="copyWords" class="ghost">Копировать слова</button>
+      <button id="dl" class="ghost">Скачать CSV</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast">Скопировано</div>
+<script>
+const $=id=>document.getElementById(id);
+const toastEl=$('toast');let toastT;
+function toast(msg){toastEl.textContent=msg;toastEl.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>toastEl.classList.remove('show'),1500);}
+function copy(text,msg){
+  const done=()=>toast(msg||'Скопировано');
+  const fail=()=>toast('Не удалось скопировать');
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(text).then(done,fail);}
+  else{
+    const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';
+    document.body.appendChild(ta);ta.select();
+    try{document.execCommand('copy')?done():fail();}catch(e){fail();}
+    document.body.removeChild(ta);
+  }
+}
+
+let lastRows=[];
+let sortKey='count';
+let sortDir=-1;
+
+function tokenize(text){
+  const lower=$('lower').checked;
+  const noPunct=$('noPunct').checked;
+  const noNum=$('noNum').checked;
+  const minLen=parseInt($('minLen').value)||0;
+  let t=text;
+  if(lower)t=t.toLowerCase();
+  if(noPunct)t=t.replace(/[^\p{L}\p{N}\s_-]/gu,' ');
+  const tokens=t.split(/\s+/).filter(Boolean);
+  const out=[];
+  for(let tok of tokens){
+    if(noNum&&/^\d+$/.test(tok))continue;
+    if(tok.length<minLen)continue;
+    out.push(tok);
+  }
+  return out;
+}
+
+function resetSort(){sortKey="count";sortDir=-1;}
+function compute(){
+  const text=$('in').value;
+  const out=$('out');
+  const stats=$('stats');
+  stats.innerHTML='';
+  lastRows=[];
+  if(!text.trim()){out.innerHTML='<div class="empty">Вставь текст и нажми «Посчитать»</div>';return;}
+  const tokens=tokenize(text);
+  const freq={};
+  for(const w of tokens){freq[w]=(freq[w]||0)+1;}
+  let rows=Object.entries(freq).map(([word,count])=>({word,count}));
+  const topN=parseInt($('topN').value)||1000;
+  rows=rows.slice(0,topN*10);
+  rows.sort((a,b)=>sortKey==='count'?(b.count-a.count)*(sortDir===-1?1:-1):String(a.word).localeCompare(String(b.word),'ru')*(sortDir===1?1:-1));
+  rows=rows.slice(0,topN);
+  lastRows=rows;
+  const total=tokens.length;
+  const maxCount=rows.length?rows[0].count:1;
+  if(!rows.length){out.innerHTML='<div class="empty">Нет слов по заданным фильтрам</div>';return;}
+  let html='<table><thead><tr><th data-k="word">Слово <span class="arr"></span></th><th data-k="count">Раз <span class="arr"></span></th><th>Доля</th><th class="bar-cell">Строка</th></tr></thead><tbody>';
+  for(const r of rows){
+    const pct=(r.count/total*100).toFixed(2);
+    const w=Math.max(2,Math.round(r.count/maxCount*100));
+    html+='<tr><td class="word">'+esc(r.word)+'</td><td class="num">'+r.count+'</td><td class="num">'+pct+'%</td><td class="bar-cell"><div class="bar" style="width:'+w+'%"></div></td></tr>';
+  }
+  html+='</tbody></table>';
+  out.innerHTML=html;
+  out.querySelectorAll('th[data-k]').forEach(th=>{
+    th.querySelector('.arr').textContent=th.dataset.k===sortKey?(sortDir===-1?'↓':'↑'):'';
+    th.addEventListener('click',()=>{
+      const k=th.dataset.k;
+      if(sortKey===k)sortDir*=-1;else{sortKey=k;sortDir=k==='count'?-1:1;}
+      compute();
+    });
+  });
+  stats.innerHTML='<div class="stat">Всего слов: <b>'+total+'</b></div><div class="stat">Уникальных: <b>'+Object.keys(freq).length+'</b></div><div class="stat">Показано: <b>'+rows.length+'</b></div>';
+}
+
+function esc(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+
+$('run').addEventListener('click',compute);
+$('in').addEventListener('input',compute);
+function onFilter(){resetSort();compute();}
+$("lower").addEventListener("change",onFilter);
+$("noPunct").addEventListener('change',onFilter);
+$('noNum').addEventListener('change',onFilter);
+$('topN').addEventListener('input',onFilter);
+$('minLen').addEventListener('input',onFilter);
+$('clear').addEventListener('click',()=>{$('in').value='';lastRows=[];$('out').innerHTML='<div class="empty">Вставь текст и нажми «Посчитать»</div>';$('stats').innerHTML='';});
+$('copy').addEventListener('click',()=>{
+  if(!lastRows.length){toast('Нечего копировать');return;}
+  const csv=['word,count'].concat(lastRows.map(r=>r.word+','+r.count)).join('\n');
+  copy(csv,'CSV скопирован');
+});
+$('copyWords').addEventListener('click',()=>{
+  if(!lastRows.length){toast('Нечего копировать');return;}
+  copy(lastRows.map(r=>r.word).join('\n'),'Слова скопированы');
+});
+$('dl').addEventListener('click',()=>{
+  if(!lastRows.length){toast('Нечего скачивать');return;}
+  const csv=['word,count'].concat(lastRows.map(r=>r.word+','+r.count)).join('\n');
+  const blob=new Blob([csv],{type:'text/csv'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='word-freq.csv';a.click();URL.revokeObjectURL(a.href);
+});
+compute();
+</script>
+</body>
+</html>
